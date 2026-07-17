@@ -508,6 +508,126 @@
     return svg;
   }
 
+  /* ---------- front-on views (the lineup & the opening) ----------
+     Same flat livery language as the side profiles, but head-on — the way
+     the bikes actually greet you when the garage door goes up. */
+
+  function frontView(b) {
+    const { body, accent } = livery(b.make);
+    const ink = "var(--text-primary)";
+    const svg = svgEl("svg", { viewBox: "0 0 200 270", role: "img", "aria-label": `${b.make} ${b.model}, front view` });
+    const kind =
+      b.cc >= 1500 ? "cruiser" :
+      b.category === "Trials" ? "trials" :
+      b.category === "Adventure" ? "adventure" :
+      b.category === "Scooter" ? "scooter" :
+      b.category === "Road" ? "sport" :
+      b.category === "Classic" ? "classic" :
+      b.category === "Mini" ? "mini" : "offroad";
+
+    const root = kind === "mini" ? svgEl("g", { transform: "translate(32,82) scale(0.68)" }) : svg;
+    svg.append(svgEl("line", { x1: 28, y1: 252, x2: 172, y2: 252, "stroke-width": 2, class: "baseline-line" }));
+    // three layers: ink chassis behind, colored bodywork in the middle,
+    // fine ink details (mirrors, clip-ons) on top
+    const g = svgEl("g", { fill: "none", stroke: ink, "stroke-linecap": "round" });
+    g.style.opacity = "0.85";
+    const top = svgEl("g", { fill: "none", stroke: ink, "stroke-linecap": "round" });
+    top.style.opacity = "0.85";
+    root.append(g);
+
+    const wheel = (rx, ry, cy = 210) => {
+      g.append(svgEl("ellipse", { cx: 100, cy, rx, ry, "stroke-width": 7 }));
+      g.append(svgEl("circle", { cx: 100, cy, r: 6, fill: ink, stroke: "none" }));
+    };
+    const forks = (spread, yTop, yBot) => {
+      g.append(svgEl("line", { x1: 100 - spread, y1: yBot, x2: 100 - spread, y2: yTop, "stroke-width": 6 }));
+      g.append(svgEl("line", { x1: 100 + spread, y1: yBot, x2: 100 + spread, y2: yTop, "stroke-width": 6 }));
+    };
+    const stem = (y, w = 20, h = 24) =>
+      g.append(svgEl("rect", { x: 100 - w / 2, y, width: w, height: h, rx: 5, fill: ink, stroke: "none" }));
+    const grips = (x1, y1, x2, y2) => {
+      [[x1, y1], [x2, y2]].forEach(([gx, gy]) =>
+        root.append(svgEl("rect", { x: gx - 8, y: gy - 5, width: 16, height: 10, rx: 5, fill: accent, "fill-opacity": 0.9,
+          stroke: ink, "stroke-opacity": 0.25, "stroke-width": 1.5 })));
+    };
+    const panel = (d, fill = body) =>
+      root.append(svgEl("path", { d, fill, stroke: ink, "stroke-opacity": 0.25, "stroke-width": 1.5 }));
+    const lamp = (cx, cy, r) =>
+      root.append(svgEl("circle", { cx, cy, r, fill: accent, "fill-opacity": 0.9, stroke: ink, "stroke-opacity": 0.3, "stroke-width": 2, class: "fv-lamp" }));
+
+    if (kind === "offroad" || kind === "trials" || kind === "mini") {
+      wheel(13, 40);
+      forks(17, 112, 162);
+      panel("M66,150 Q100,124 134,150 L126,161 Q100,141 74,161 Z");                 // high fender
+      panel("M52,146 Q66,142 72,150 L72,190 Q60,194 50,186 Z");                     // shroud L
+      panel("M148,146 Q134,142 128,150 L128,190 Q140,194 150,186 Z");               // shroud R
+      stem(94, 20, 22);
+      g.append(svgEl("path", { d: "M34,102 Q100,84 166,102", "stroke-width": 6 }));
+      grips(34, 102, 166, 102);
+      // number-board up front instead of a headlight
+      panel("M86,106 Q100,102 114,106 L112,136 Q100,141 88,136 Z", accent);
+    } else if (kind === "adventure") {
+      wheel(15, 40);
+      forks(18, 108, 166);
+      panel("M84,66 L116,66 L111,98 L89,98 Z", accent);                             // screen
+      root.lastChild.setAttribute("fill-opacity", "0.4");
+      panel("M70,158 Q100,134 130,158 L122,168 Q100,148 78,168 Z");                 // fender
+      panel("M86,140 L114,140 L100,160 Z");                                         // the beak
+      panel("M50,148 Q64,144 70,152 L70,196 Q58,200 48,192 Z");                     // tank side L
+      panel("M150,148 Q136,144 130,152 L130,196 Q142,200 152,192 Z");               // tank side R
+      stem(96, 24, 24);
+      g.append(svgEl("path", { d: "M36,104 Q100,88 164,104", "stroke-width": 6 }));
+      panel("M30,96 Q22,106 30,116 L40,110 L40,100 Z");                             // handguards
+      panel("M170,96 Q178,106 170,116 L160,110 L160,100 Z");
+      lamp(92, 116, 7); lamp(108, 116, 7);
+    } else if (kind === "sport") {
+      wheel(16, 38, 212);
+      forks(20, 110, 172);
+      panel("M62,172 Q56,122 84,102 L116,102 Q144,122 138,172 Q118,184 100,184 Q82,184 62,172 Z"); // fairing
+      panel("M85,80 L115,80 L111,104 L89,104 Z", accent);                           // screen
+      root.lastChild.setAttribute("fill-opacity", "0.4");
+      root.append(svgEl("path", { d: "M72,134 L92,126 L92,140 L74,144 Z", fill: accent, "fill-opacity": 0.9 })); // slanted lights
+      root.append(svgEl("path", { d: "M128,134 L108,126 L108,140 L126,144 Z", fill: accent, "fill-opacity": 0.9 }));
+      top.append(svgEl("path", { d: "M58,110 L78,103 M142,110 L122,103", "stroke-width": 6 }));    // clip-ons
+      top.append(svgEl("path", { d: "M72,102 L58,80 M128,102 L142,80", "stroke-width": 4 }));      // mirror stalks
+      top.append(svgEl("ellipse", { cx: 54, cy: 76, rx: 9, ry: 6, fill: ink, stroke: "none" }));
+      top.append(svgEl("ellipse", { cx: 146, cy: 76, rx: 9, ry: 6, fill: ink, stroke: "none" }));
+      root.append(svgEl("rect", { x: 94, y: 154, width: 12, height: 16, rx: 4, fill: ink, stroke: "none" }));
+    } else if (kind === "cruiser") {
+      wheel(20, 42, 208);
+      panel("M96,166 Q60,176 56,196 L144,196 Q140,176 104,166 Z");                  // low wide body
+      forks(21, 112, 164);
+      panel("M62,164 Q100,132 138,164 L129,179 Q100,151 71,179 Z");                 // deep fender
+      stem(98, 22, 24);
+      g.append(svgEl("path", { d: "M28,94 Q100,122 172,94", "stroke-width": 7 }));  // pulled-back bars
+      grips(28, 94, 172, 94);
+      lamp(100, 130, 15);
+    } else if (kind === "scooter") {
+      g.append(svgEl("path", { d: "M74,106 L60,82 M126,106 L140,82", "stroke-width": 4 }));        // mirror stalks
+      g.append(svgEl("ellipse", { cx: 57, cy: 78, rx: 8, ry: 6, fill: ink, stroke: "none" }));
+      g.append(svgEl("ellipse", { cx: 143, cy: 78, rx: 8, ry: 6, fill: ink, stroke: "none" }));
+      g.append(svgEl("path", { d: "M62,106 Q100,96 138,106", "stroke-width": 6 }));
+      wheel(13, 26, 228);
+      panel("M64,112 Q100,104 136,112 L142,206 Q100,220 58,206 Z");                 // leg shield
+      root.append(svgEl("path", { d: "M72,152 Q100,160 128,152", stroke: accent, "stroke-width": 4, fill: "none", "stroke-linecap": "round" }));
+      root.append(svgEl("ellipse", { cx: 100, cy: 127, rx: 13, ry: 9, fill: accent, "fill-opacity": 0.9, stroke: ink, "stroke-opacity": 0.3, "stroke-width": 2, class: "fv-lamp" }));
+    } else { // classic
+      wheel(13, 40);
+      forks(16, 112, 164);
+      panel("M70,158 Q100,136 130,158 L123,169 Q100,151 77,169 Z", accent);         // chrome-ish fender
+      panel("M74,168 Q100,150 126,168 L126,196 Q100,206 74,196 Z");                 // tank behind
+      root.append(svgEl("path", { d: "M100,168 L100,198", stroke: accent, "stroke-width": 4, "stroke-linecap": "round" }));
+      stem(96, 18, 22);
+      g.append(svgEl("path", { d: "M40,100 Q100,88 160,100", "stroke-width": 6 }));
+      grips(40, 100, 160, 100);
+      lamp(100, 126, 13);
+    }
+
+    root.append(top);
+    if (kind === "mini") svg.append(root);
+    return svg;
+  }
+
   /* ---------- real photos via Wikimedia Commons ----------
 
      Each unique model asks the Commons API (CORS-enabled) for candidate
@@ -684,16 +804,16 @@
     });
     interior.append(props);
     interior.append(svgEl("rect", { x: 287, y: 217, width: 626, height: 426, fill: "url(#giGlow)", class: "intro-glow" }));
-    [30, 3, 51, 43, 49].forEach((seq, i) => {               // Bullet, Adventure, F4, Indian, Monkey
+    [30, 3, 51, 43, 27, 49].forEach((seq, i) => {           // Bullet, Adventure, F4, Indian, Vespa, Monkey
       const b = bySeq.get(seq);
       if (!b) return;
-      const s = silhouette(b);
-      s.setAttribute("x", 292 + i * 118);
-      s.setAttribute("y", 534);
-      s.setAttribute("width", 138);
-      s.setAttribute("height", 86);
+      const s = frontView(b);                               // head-on, as the door reveals them
+      s.setAttribute("x", 302 + i * 96);
+      s.setAttribute("y", 496);
+      s.setAttribute("width", 92);
+      s.setAttribute("height", 124);
       s.classList.add("intro-bike");
-      s.style.transitionDelay = `${0.85 + i * 0.14}s`;
+      s.style.transitionDelay = `${0.85 + i * 0.13}s`;
       interior.append(s);
     });
     svg.append(interior);
@@ -754,10 +874,10 @@
         class: "bike-slot", role: "listitem", tabindex: "0",
         "aria-label": `${b.make} ${b.model} — open details`,
       });
-      const art = silhouette(b);
+      const art = frontView(b);
       art.classList.add("slot-art");
       const reflWrap = el("div", { class: "slot-refl-wrap", "aria-hidden": "true" });
-      const refl = silhouette(b);
+      const refl = frontView(b);
       refl.classList.add("slot-reflection");
       reflWrap.append(refl);
       const plate = el("div", { class: "slot-plate" }, `#${b.seq} · ${b.make} ${b.model}`);
