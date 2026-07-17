@@ -24,9 +24,29 @@
   </div>
 </header>
 
+<nav class="section-nav" aria-label="Sections">
+  <div class="section-nav-inner">
+    <a href="#scenePanel">Inside</a>
+    <a href="#garagePanel">The bikes</a>
+    <a href="#chartsStart">The numbers</a>
+    <a href="#recordsPanel">Records</a>
+  </div>
+</nav>
+
 <main>
   <!-- KPI row -->
   <section class="kpi-row" id="kpiRow" aria-label="Headline stats"></section>
+
+  <!-- Inside the garage: the lineup -->
+  <section class="panel" id="scenePanel" aria-labelledby="sceneTitle">
+    <div class="panel-head">
+      <h2 id="sceneTitle">Inside the garage</h2>
+      <p class="panel-sub">All 57, wheel to wheel in arrival order — scroll along the line, tap a bike to pull it out</p>
+    </div>
+    <div class="garage-scene-wrap">
+      <div id="garageScene" class="garage-scene" role="list" aria-label="Bikes lined up in the garage"></div>
+    </div>
+  </section>
 
   <!-- Vintage timeline -->
   <section class="panel" aria-labelledby="vintageTitle">
@@ -76,7 +96,7 @@
   </section>
 
   <!-- Charts -->
-  <div class="chart-duo">
+  <div class="chart-duo" id="chartsStart">
     <section class="panel" aria-labelledby="spreeTitle">
       <div class="panel-head">
         <h2 id="spreeTitle">The buying spree</h2>
@@ -157,7 +177,7 @@
   </section>
 
   <!-- Records -->
-  <section class="panel" aria-labelledby="recordsTitle">
+  <section class="panel" id="recordsPanel" aria-labelledby="recordsTitle">
     <div class="panel-head">
       <h2 id="recordsTitle">Garage records</h2>
       <p class="panel-sub">The superlatives</p>

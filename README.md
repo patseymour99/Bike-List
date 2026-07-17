@@ -6,8 +6,14 @@ Static site, zero dependencies — open `index.html` in a browser and it just wo
 
 ## Views
 
+- **The opening** — arrive at the roller door under the garage sign; tap (or
+  wait) and it rolls up to reveal bikes standing inside under the lamp, then
+  the dashboard fades in. Once per session; skipped for reduced-motion users.
+- **Inside the garage** — all 57 machines lined up wheel to wheel under
+  individual shop lights, with floor reflections; scroll along the line and
+  tap any bike to pull it out
 - **Headline stats** — bikes owned, buying rate, marques, vintage span, biggest
-  engine, combined horsepower
+  engine, combined horsepower — counting up as they come into view
 - **Seven decades of machinery** — every bike placed at its model year, coloured
   by marque, with a **▶ Replay** button that re-buys the whole collection in
   arrival order
@@ -34,6 +40,7 @@ Static site, zero dependencies — open `index.html` in a browser and it just wo
 - **Hover a card** and the same bike lights up in every chart (and vice versa).
 - **Click a bar** in the category or marque charts to filter the garage to it.
 - **Search** matches make, model, engine, note, thoughts, category, origin, and year.
+- **A frosted section nav** stays pinned to the top; panels rise in as you scroll.
 
 ## Andrew's own photos & thoughts
 

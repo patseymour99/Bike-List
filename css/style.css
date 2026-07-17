@@ -380,3 +380,122 @@ body.modal-open { overflow: hidden; }
 .owner-sig { color: var(--text-muted); font-style: normal; font-size: 12px; }
 
 .backup-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+
+/* ============================================================
+   The cinematic layer
+   ============================================================ */
+
+html { scroll-behavior: smooth; }
+main section[id], div[id].chart-duo { scroll-margin-top: 62px; }
+
+/* ---------- frosted sticky section nav ---------- */
+.section-nav {
+  position: sticky; top: 0; z-index: 15;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-1) 74%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+}
+.section-nav-inner {
+  max-width: 1160px; margin: 0 auto; padding: 8px 20px;
+  display: flex; gap: 4px; overflow-x: auto;
+}
+.section-nav a {
+  font-size: 13px; color: var(--text-secondary); text-decoration: none;
+  padding: 6px 13px; border-radius: 999px; white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.section-nav a:hover { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 7%, transparent); }
+.section-nav a.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+
+/* ---------- scroll reveals ---------- */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.reveal.in { opacity: 1; transform: none; }
+
+/* ---------- the opening scene ---------- */
+body.intro-lock { overflow: hidden; }
+.garage-intro {
+  position: fixed; inset: 0; z-index: 100; cursor: pointer;
+  background: #0c0b08;
+  /* the illustrations read their ink/surface from these */
+  --text-primary: #eae5da; --surface-1: #14120e; --baseline: #3a372f;
+}
+.garage-intro > svg { width: 100%; height: 100%; display: block; } /* the scene only — nested bike svgs keep their own size */
+.intro-sign-small { fill: #c9b678; font-size: 20px; letter-spacing: 0.34em; font-weight: 600; }
+.intro-sign-big { fill: #f0e6c8; font-size: 46px; letter-spacing: 0.22em; font-weight: 700; }
+.intro-door-text { fill: #574f3e; font-size: 21px; letter-spacing: 0.3em; font-weight: 600; }
+.intro-door { transition: transform 1.7s cubic-bezier(0.65, 0, 0.22, 1); will-change: transform; }
+.garage-intro.open .intro-door { transform: translateY(-438px); }
+.intro-bike { opacity: 0; transform: translateY(10px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.garage-intro.open .intro-bike { opacity: 1; transform: none; }
+.intro-glow { opacity: 0; transition: opacity 1.3s ease 0.5s; }
+.garage-intro.open .intro-glow { opacity: 1; }
+.intro-lamp { fill: #6a5c3b; transition: fill 0.4s ease 0.45s, filter 0.4s ease 0.45s; }
+.garage-intro.open .intro-lamp { fill: #ffdf9e; filter: drop-shadow(0 0 10px rgba(255, 217, 143, 0.8)); }
+.intro-hint {
+  position: absolute; bottom: 30px; left: 0; right: 0; text-align: center;
+  color: #cfc7b4; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
+  animation: hint-pulse 1.7s ease-in-out infinite;
+}
+@keyframes hint-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+.intro-skip { position: absolute; top: 18px; right: 18px; color: #a79f8d; border-color: #3a352b; }
+.garage-intro.done { opacity: 0; transition: opacity 0.7s ease; pointer-events: none; }
+
+/* ---------- inside the garage: the lineup ---------- */
+.garage-scene-wrap {
+  position: relative; margin-top: 14px; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(#17150f, #0f0e0a 57%, #211d14 57.5%, #131109);
+  /* dark room in both themes — the illustrations pick up light ink here */
+  --text-primary: #ece7db; --surface-1: #191712; --baseline: #453f31;
+}
+.garage-scene {
+  display: flex; overflow-x: auto; padding: 34px 34px 16px;
+  scroll-snap-type: x proximity; overscroll-behavior-x: contain;
+}
+.bike-slot {
+  flex: none; width: 212px; position: relative; padding: 40px 10px 8px;
+  scroll-snap-align: center; cursor: pointer; border-radius: 12px;
+}
+.bike-slot::before { /* the light cone */
+  content: ""; position: absolute; left: 14%; right: 14%; top: 12px; bottom: 82px;
+  background: linear-gradient(rgba(255, 214, 140, 0.15), rgba(255, 214, 140, 0));
+  clip-path: polygon(39% 0, 61% 0, 100% 100%, 0 100%);
+  opacity: 0.45; transition: opacity 0.25s ease;
+}
+.bike-slot::after { /* the shop lamp */
+  content: ""; position: absolute; top: 5px; left: 50%; width: 36px; height: 7px; margin-left: -18px;
+  border-radius: 4px; background: #575031;
+  box-shadow: 0 2px 12px rgba(255, 214, 140, 0.5);
+}
+.bike-slot:hover::before, .bike-slot:focus-visible::before { opacity: 1; }
+.bike-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.slot-art { width: 100%; height: auto; display: block; transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.bike-slot:hover .slot-art { transform: translateY(-5px); }
+.slot-refl-wrap {
+  height: 56px; overflow: hidden; margin-top: -8px; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, transparent 85%);
+  mask-image: linear-gradient(#000, transparent 85%);
+}
+.slot-reflection { width: 100%; height: auto; display: block; transform: scaleY(-1); opacity: 0.13; filter: blur(1px); }
+.slot-plate {
+  margin: -34px auto 0; position: relative; width: max-content; max-width: calc(100% - 8px);
+  padding: 3px 11px; font-size: 11.5px; color: #d8d2c2; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 999px;
+}
+
+/* ---------- glassier modal ---------- */
+.modal-backdrop {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* ---------- reduced motion: everything readable, nothing moving ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .dot-pop { animation: none; }
+  .intro-hint { animation: none; }
+  .bike-card, .slot-art, .linked, .section-nav a { transition: none; }
+}

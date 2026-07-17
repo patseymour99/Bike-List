@@ -624,6 +624,208 @@
     });
   }
 
+  /* ---------- the opening: a garage door rolls up ----------
+
+     Full-screen scene on arrival: the shutter door with Andrew's sign,
+     tap (or wait) and it rolls up to reveal bikes standing inside under
+     the lamp, then the dashboard fades in. Plays once per browsing
+     session; skipped entirely for reduced-motion users. Built wholly in
+     JS so a script failure can never hide the page. */
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function buildIntro() {
+    let seen = false;
+    try { seen = sessionStorage.getItem("garage-intro-seen") === "1"; } catch { /* storage off */ }
+    if (seen || reducedMotion) return;
+
+    const wrap = el("div", { class: "garage-intro", role: "dialog", "aria-label": "Opening Andrew Seymour's garage" });
+    const svg = svgEl("svg", { viewBox: "0 0 1200 700", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" });
+
+    const defs = svgEl("defs");
+    defs.innerHTML = `
+      <linearGradient id="giWall" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1a1712"/><stop offset="1" stop-color="#0c0b08"/>
+      </linearGradient>
+      <linearGradient id="giSlat" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#3b362c"/><stop offset="0.5" stop-color="#2e2a22"/><stop offset="1" stop-color="#231f18"/>
+      </linearGradient>
+      <radialGradient id="giGlow" cx="0.5" cy="0.05" r="1">
+        <stop offset="0" stop-color="#ffd98f" stop-opacity="0.34"/><stop offset="1" stop-color="#ffd98f" stop-opacity="0"/>
+      </radialGradient>
+      <clipPath id="giDoorClip"><rect x="287" y="217" width="626" height="426"/></clipPath>`;
+    svg.append(defs);
+
+    svg.append(svgEl("rect", { x: 0, y: 0, width: 1200, height: 700, fill: "url(#giWall)" }));
+
+    // the sign
+    svg.append(svgEl("rect", { x: 370, y: 58, width: 460, height: 112, rx: 10, fill: "#211d15", stroke: "#3d372a", "stroke-width": 2 }));
+    svg.append(svgEl("text", { x: 600, y: 100, "text-anchor": "middle", class: "intro-sign-small" }, "ANDREW SEYMOUR’S"));
+    svg.append(svgEl("text", { x: 600, y: 148, "text-anchor": "middle", class: "intro-sign-big" }, "GARAGE"));
+
+    // interior, revealed as the door lifts
+    const interior = svgEl("g");
+    interior.append(svgEl("rect", { x: 287, y: 217, width: 626, height: 426, fill: "#0b0a08" }));
+    interior.append(svgEl("rect", { x: 287, y: 585, width: 626, height: 58, fill: "#131109" }));
+    interior.append(svgEl("line", { x1: 287, y1: 585, x2: 913, y2: 585, stroke: "#292418", "stroke-width": 2 }));
+    // back-wall dressing: pegboard of tools, a shelf, a tyre stack
+    const props = svgEl("g", { class: "intro-props" });
+    props.append(svgEl("rect", { x: 330, y: 290, width: 170, height: 115, rx: 4, fill: "#15120d", stroke: "#2a2519", "stroke-width": 2 }));
+    [[352, 310], [392, 310], [432, 310], [472, 310]].forEach(([px, py]) => {
+      props.append(svgEl("line", { x1: px, y1: py, x2: px, y2: py + 46, stroke: "#3d3628", "stroke-width": 5, "stroke-linecap": "round" }));
+      props.append(svgEl("circle", { cx: px, cy: py + 58, r: 6, fill: "none", stroke: "#3d3628", "stroke-width": 4 }));
+    });
+    props.append(svgEl("rect", { x: 690, y: 305, width: 175, height: 8, rx: 2, fill: "#2a2519" }));
+    props.append(svgEl("rect", { x: 706, y: 279, width: 34, height: 26, rx: 3, fill: "#332d1f" }));
+    props.append(svgEl("rect", { x: 748, y: 285, width: 44, height: 20, rx: 3, fill: "#2e2818" }));
+    props.append(svgEl("circle", { cx: 826, cy: 292, r: 14, fill: "#3a3222" })); // the spare helmet
+    [576, 552, 528].forEach((ty, i) => {
+      props.append(svgEl("circle", { cx: 330 + i * 2, cy: ty, r: 26, fill: "#12100b", stroke: "#2c2719", "stroke-width": 6 }));
+    });
+    interior.append(props);
+    interior.append(svgEl("rect", { x: 287, y: 217, width: 626, height: 426, fill: "url(#giGlow)", class: "intro-glow" }));
+    [30, 3, 51, 43, 49].forEach((seq, i) => {               // Bullet, Adventure, F4, Indian, Monkey
+      const b = bySeq.get(seq);
+      if (!b) return;
+      const s = silhouette(b);
+      s.setAttribute("x", 292 + i * 118);
+      s.setAttribute("y", 534);
+      s.setAttribute("width", 138);
+      s.setAttribute("height", 86);
+      s.classList.add("intro-bike");
+      s.style.transitionDelay = `${0.85 + i * 0.14}s`;
+      interior.append(s);
+    });
+    svg.append(interior);
+
+    // the roller door (clip stays put; the door slides up behind the lintel)
+    const doorClipG = svgEl("g", { "clip-path": "url(#giDoorClip)" });
+    const door = svgEl("g", { class: "intro-door" });
+    for (let i = 0; i < 14; i++) {
+      door.append(svgEl("rect", { x: 287, y: 217 + i * 30.5, width: 626, height: 28.5, rx: 2, fill: "url(#giSlat)" }));
+    }
+    door.append(svgEl("text", { x: 600, y: 447, "text-anchor": "middle", class: "intro-door-text" }, "EST. 2004 · 57 MACHINES"));
+    door.append(svgEl("rect", { x: 560, y: 610, width: 80, height: 10, rx: 5, fill: "#4d4638" }));
+    doorClipG.append(door);
+    svg.append(doorClipG);
+
+    // frame + lamp
+    svg.append(svgEl("rect", { x: 268, y: 196, width: 19, height: 455, fill: "#242019" }));
+    svg.append(svgEl("rect", { x: 913, y: 196, width: 19, height: 455, fill: "#242019" }));
+    svg.append(svgEl("rect", { x: 260, y: 190, width: 680, height: 27, rx: 4, fill: "#282318" }));
+    svg.append(svgEl("rect", { x: 260, y: 643, width: 680, height: 10, fill: "#1c1912" }));
+    svg.append(svgEl("circle", { cx: 600, cy: 182, r: 7, class: "intro-lamp" }));
+
+    const hint = el("div", { class: "intro-hint" }, "Tap to open up");
+    const skip = el("button", { class: "intro-skip ghost-btn" }, "Skip");
+    wrap.append(svg, hint, skip);
+
+    const timers = [];
+    let opened = false;
+    const finish = () => {
+      timers.forEach(clearTimeout);
+      wrap.remove();
+      document.body.classList.remove("intro-lock");
+      try { sessionStorage.setItem("garage-intro-seen", "1"); } catch { /* fine */ }
+    };
+    const open = () => {
+      if (opened) return;
+      opened = true;
+      hint.textContent = "";
+      wrap.classList.add("open");
+      timers.push(setTimeout(() => wrap.classList.add("done"), 2600));
+      timers.push(setTimeout(finish, 3400));
+    };
+    wrap.addEventListener("click", (e) => {
+      if (e.target === skip) { finish(); return; }
+      open();
+    });
+    timers.push(setTimeout(open, 2400)); // opens itself if he just watches
+    document.body.classList.add("intro-lock");
+    document.body.append(wrap);
+  }
+
+  /* ---------- inside the garage: the lineup ---------- */
+
+  function renderScene() {
+    const scene = $("#garageScene");
+    bikes.forEach((b) => {
+      const slot = el("div", {
+        class: "bike-slot", role: "listitem", tabindex: "0",
+        "aria-label": `${b.make} ${b.model} — open details`,
+      });
+      const art = silhouette(b);
+      art.classList.add("slot-art");
+      const reflWrap = el("div", { class: "slot-refl-wrap", "aria-hidden": "true" });
+      const refl = silhouette(b);
+      refl.classList.add("slot-reflection");
+      reflWrap.append(refl);
+      const plate = el("div", { class: "slot-plate" }, `#${b.seq} · ${b.make} ${b.model}`);
+      slot.append(art, reflWrap, plate);
+      linkNode(slot, b);
+      slot.addEventListener("click", () => openModal(b.seq));
+      slot.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openModal(b.seq); }
+      });
+      scene.append(slot);
+    });
+  }
+
+  /* ---------- scroll polish: reveals, count-ups, section nav ---------- */
+
+  function initReveals() {
+    if (reducedMotion || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+    }), { threshold: 0.06 });
+    document.querySelectorAll("main .panel").forEach((p) => { p.classList.add("reveal"); io.observe(p); });
+    document.querySelectorAll(".kpi-row .stat-tile").forEach((t, i) => {
+      t.classList.add("reveal");
+      t.style.transitionDelay = `${(i % 6) * 50}ms`;
+      io.observe(t);
+    });
+  }
+
+  function initCountups() {
+    if (reducedMotion || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      io.unobserve(en.target);
+      const full = en.target.textContent;
+      const m = full.match(/^([\d,]+(?:\.\d+)?)(.*)$/);
+      if (!m) return;
+      const target = parseFloat(m[1].replace(/,/g, ""));
+      const decimals = (m[1].split(".")[1] || "").length;
+      const grouped = m[1].includes(",");
+      const t0 = performance.now(), dur = 900;
+      const tick = (t) => {
+        const p = Math.min(1, (t - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        let v = (target * eased).toFixed(decimals);
+        if (grouped) v = Number(v).toLocaleString();
+        en.target.textContent = p < 1 ? v + m[2] : full;
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }), { threshold: 0.6 });
+    document.querySelectorAll(".stat-tile .stat-value").forEach((v) => io.observe(v));
+  }
+
+  function initNav() {
+    if (!("IntersectionObserver" in window)) return;
+    const links = [...document.querySelectorAll(".section-nav a")];
+    const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      links.forEach((l) => l.classList.remove("active"));
+      byId.get(en.target.id)?.classList.add("active");
+    }), { rootMargin: "-25% 0px -65% 0px" });
+    byId.forEach((_, id) => {
+      const s = document.getElementById(id);
+      if (s) io.observe(s);
+    });
+  }
+
   /* ---------- garage grid ---------- */
 
   let activeCategory = "All";
@@ -1365,6 +1567,8 @@
   /* ---------- boot ---------- */
 
   (async function init() {
+    buildIntro(); // curtain up first, so it covers the initial paint
+
     // load Andrew's saved edits before first paint so cards render with them
     (await dbGetAll()).forEach((rec) => {
       if (rec.photo) rec.photoURL = URL.createObjectURL(rec.photo);
@@ -1373,6 +1577,7 @@
     updateEditCount();
 
     renderKpis();
+    renderScene();
     renderLegend();
     renderVintage();
     renderFilters();
@@ -1388,5 +1593,8 @@
     renderRepeats();
     renderRecords();
     renderTable();
+    initReveals();
+    initCountups();
+    initNav();
   })();
 })();
