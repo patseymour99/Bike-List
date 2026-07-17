@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Garage — A Lifetime on Two Wheels</title>
+<title>Andrew Seymour’s Garage — A Lifetime on Two Wheels</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -11,8 +11,8 @@
 <header class="site-header">
   <div class="header-inner">
     <div class="masthead">
-      <h1>The Garage</h1>
-      <p class="tagline" id="taglineText">Every motorbike Dad has owned since 2004</p>
+      <h1>Andrew Seymour’s Garage</h1>
+      <p class="tagline" id="taglineText">Every motorbike Andrew has owned since 2004</p>
     </div>
     <div class="header-actions">
       <button id="tableToggle" class="ghost-btn" aria-pressed="false">Table view</button>
@@ -179,8 +179,14 @@
 </main>
 
 <footer class="site-footer">
-  <p>Built for Dad. Add the next bike any time in <code>js/data.js</code> — the dashboard redraws itself.
-     Drop photos into <code>images/</code> and point each bike's <code>image</code> field at them.</p>
+  <p>Built for Andrew. Add the next bike any time in <code>js/data.js</code> — the dashboard redraws itself.
+     Click any bike to add your own photo and thoughts, right on the page.</p>
+  <p class="backup-line">
+    <span id="editCount"></span>
+    <button id="exportEdits" class="link-btn">Back up photos &amp; thoughts</button>
+    <button id="importEdits" class="link-btn">Restore from backup</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </p>
 </footer>
 
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
@@ -190,10 +196,29 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <button id="modalClose" class="modal-close" aria-label="Close">✕</button>
     <div id="modalMedia" class="modal-media"></div>
+    <div class="modal-media-bar">
+      <label class="ghost-btn file-btn">📷 Use your own photo<input id="photoInput" type="file" accept="image/*" hidden></label>
+      <button id="photoRemove" class="ghost-btn" hidden>Remove your photo</button>
+    </div>
     <div class="modal-body">
       <div class="modal-topline"><span id="modalSeq" class="seq-badge"></span><span id="modalBrand" class="brand-chip"></span></div>
       <h3 id="modalTitle"></h3>
       <p id="modalNote" class="card-story"></p>
+      <div class="thoughts-block">
+        <div class="thoughts-head">
+          <span class="rec-label">Andrew’s thoughts</span>
+          <button id="thoughtsEdit" class="link-btn">✎ Edit</button>
+        </div>
+        <p id="thoughtsText" class="thoughts-text"></p>
+        <div id="thoughtsEditor" hidden>
+          <textarea id="thoughtsInput" rows="3"
+            placeholder="What was this one like to live with? Best ride, worst habit, why it went…"></textarea>
+          <div class="thoughts-actions">
+            <button id="thoughtsSave" class="ghost-btn accent">Save</button>
+            <button id="thoughtsCancel" class="ghost-btn">Cancel</button>
+          </div>
+        </div>
+      </div>
       <dl id="modalSpecs" class="spec-grid"></dl>
       <p id="modalSource" class="chart-note"></p>
     </div>

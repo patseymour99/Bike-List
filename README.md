@@ -1,6 +1,6 @@
-# The Garage — a lifetime on two wheels
+# Andrew Seymour’s Garage — a lifetime on two wheels
 
-A dashboard of every motorbike Dad has owned since 2004 — all 57 of them,
+A dashboard of every motorbike Andrew has owned since 2004 — all 57 of them,
 from a 1953 Royal Enfield Bullet to a 2026 Honda ADV 350.
 Static site, zero dependencies — open `index.html` in a browser and it just works.
 
@@ -33,7 +33,23 @@ Static site, zero dependencies — open `index.html` in a browser and it just wo
   modal with photo, full specs, and ←/→ navigation through the collection.
 - **Hover a card** and the same bike lights up in every chart (and vice versa).
 - **Click a bar** in the category or marque charts to filter the garage to it.
-- **Search** matches make, model, engine, note, category, origin, and year.
+- **Search** matches make, model, engine, note, thoughts, category, origin, and year.
+
+## Andrew's own photos & thoughts
+
+Open any bike and the page is editable in place — no tools, no code:
+
+- **📷 Use your own photo** — pick a photo and it replaces the stock image
+  everywhere, instantly. Photos are resized and compressed automatically
+  ("Remove your photo" brings the stock image back).
+- **＋ Add your thoughts** — Andrew's own words about the bike, shown on its
+  card (signed "— Andrew") and in the detail view, and included in search
+  and the CSV export.
+
+Edits are saved in the browser itself (IndexedDB), so they survive reloads
+without any server. The footer has **Back up photos & thoughts** — a single
+JSON file — and **Restore from backup** to carry everything to another
+browser or machine.
 
 ## Updating the data
 

@@ -350,3 +350,33 @@ body.modal-open { overflow: hidden; }
 }
 .modal-nav .ghost-btn:disabled { opacity: 0.4; cursor: default; }
 .modal-count { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* ---------- owner editing (photos + thoughts) ---------- */
+.modal-media-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 22px 0;
+}
+.file-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.thoughts-block {
+  margin: 12px 0 4px; padding: 12px 14px;
+  background: var(--page); border: 1px solid var(--border); border-radius: 10px;
+}
+.thoughts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.thoughts-text { margin: 8px 0 0; font-size: 13.5px; color: var(--text-secondary); font-style: italic; white-space: pre-wrap; }
+.thoughts-text[hidden] { display: none; }
+#thoughtsEditor textarea {
+  width: 100%; margin-top: 10px; box-sizing: border-box; resize: vertical;
+  font-family: inherit; font-size: 13.5px; line-height: 1.45;
+  color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+}
+#thoughtsEditor textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.thoughts-actions { display: flex; gap: 8px; margin-top: 8px; }
+
+.owner-thought {
+  border-left: 2px solid var(--accent); padding-left: 9px;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.owner-sig { color: var(--text-muted); font-style: normal; font-size: 12px; }
+
+.backup-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }

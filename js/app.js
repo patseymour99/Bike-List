@@ -117,8 +117,127 @@
   if (typeof SAMPLE_DATA !== "undefined" && SAMPLE_DATA) {
     $("#sampleBanner").hidden = false;
   }
+  const ownerFirst = (typeof OWNER !== "undefined" ? OWNER : "Andrew").split(" ")[0];
   $("#taglineText").textContent =
-    `Every motorbike Dad has owned since ${COLLECTING_SINCE} — all ${bikes.length} of them`;
+    `Every motorbike ${ownerFirst} has owned since ${COLLECTING_SINCE} — all ${bikes.length} of them`;
+
+  /* ---------- owner edits (photos + thoughts) ----------
+
+     Andrew can attach his own photo and his own words to any bike, straight
+     from its detail card. Edits live in IndexedDB in this browser — photos
+     are resized/compressed on the way in — and can be exported to a JSON
+     backup and restored in another browser. A custom photo always beats
+     every other image source. */
+
+  const edits = new Map(); // seq -> { seq, thoughts?, photo?: Blob, photoURL? }
+  let dbPromise = null;
+
+  function openDb() {
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open("andrews-garage", 1);
+          req.onupgradeneeded = () => req.result.createObjectStore("edits", { keyPath: "seq" });
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); } // private mode etc: edits become session-only
+      });
+    }
+    return dbPromise;
+  }
+  async function dbGetAll() {
+    const db = await openDb();
+    if (!db) return [];
+    return new Promise((resolve) => {
+      const req = db.transaction("edits", "readonly").objectStore("edits").getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+  }
+  async function dbWrite(rec, del) {
+    const db = await openDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const store = db.transaction("edits", "readwrite").objectStore("edits");
+      const req = del ? store.delete(rec.seq) : store.put(rec);
+      req.onsuccess = resolve;
+      req.onerror = resolve;
+    });
+  }
+
+  async function saveEdit(seq, patch) {
+    const cur = edits.get(seq) || { seq };
+    const next = { seq, thoughts: cur.thoughts, photo: cur.photo, ...patch };
+    if (!next.thoughts) delete next.thoughts;
+    if (!next.photo) delete next.photo;
+    if (cur.photoURL && next.photo !== cur.photo) URL.revokeObjectURL(cur.photoURL);
+    if (!next.thoughts && !next.photo) {
+      edits.delete(seq);
+      await dbWrite({ seq }, true);
+    } else {
+      await dbWrite({ seq: next.seq, thoughts: next.thoughts, photo: next.photo });
+      if (next.photo) next.photoURL = next.photo === cur.photo ? cur.photoURL : URL.createObjectURL(next.photo);
+      edits.set(seq, next);
+    }
+    updateEditCount();
+  }
+
+  async function processPhoto(file) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("encode failed"))), "image/jpeg", 0.85));
+  }
+
+  function updateEditCount() {
+    const photos = [...edits.values()].filter((e) => e.photo).length;
+    const notes = [...edits.values()].filter((e) => e.thoughts).length;
+    $("#editCount").textContent = photos || notes
+      ? `${photos} photo${photos === 1 ? "" : "s"} and ${notes} note${notes === 1 ? "" : "s"} saved in this browser.`
+      : "Photos and thoughts you add are saved in this browser.";
+  }
+
+  const blobToDataURL = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+
+  $("#exportEdits").addEventListener("click", async () => {
+    const out = [];
+    for (const e of edits.values()) {
+      out.push({ seq: e.seq, thoughts: e.thoughts || "", photo: e.photo ? await blobToDataURL(e.photo) : null });
+    }
+    const blob = new Blob([JSON.stringify({ garage: typeof OWNER !== "undefined" ? OWNER : "", exported: new Date().toISOString(), edits: out }, null, 2)],
+      { type: "application/json" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: "andrews-garage-backup.json" });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $("#importEdits").addEventListener("click", () => $("#importFile").click());
+  $("#importFile").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      for (const rec of data.edits || []) {
+        const seq = Number(rec.seq);
+        if (!bySeq.has(seq)) continue;
+        const photo = rec.photo ? await (await fetch(rec.photo)).blob() : null;
+        await saveEdit(seq, { thoughts: (rec.thoughts || "").trim(), photo });
+      }
+      renderGarage();
+    } catch {
+      alert("Sorry — that didn't look like a garage backup file.");
+    }
+  });
 
   /* ---------- KPI row ---------- */
 
@@ -470,7 +589,17 @@
   }
 
   function attachPhoto(media, b) {
-    // Priority: explicit/local file beats the web photo; illustration is the floor.
+    // Priority: Andrew's own photo > explicit/local file > web photo > illustration.
+    const edit = edits.get(b.seq);
+    if (edit && edit.photoURL) {
+      const own = el("img", { src: edit.photoURL, alt: `${b.make} ${b.model} — Andrew's photo` });
+      own.addEventListener("load", () => {
+        media.dataset.src = "own";
+        own.classList.add("loaded");
+        media.replaceChildren(own);
+      });
+      return;
+    }
     const local = b.image || `images/bike-${String(b.seq).padStart(2, "0")}.jpg`;
     const limg = el("img", { src: local, alt: `${b.make} ${b.model}` });
     limg.addEventListener("load", () => {
@@ -541,7 +670,8 @@
 
   function matchesSearch(b) {
     if (!searchQuery) return true;
-    const hay = `${b.make} ${b.model} ${b.engine} ${b.note || ""} ${b.category} ${b.origin.country} ${b.year || ""}`.toLowerCase();
+    const thoughts = edits.get(b.seq)?.thoughts || "";
+    const hay = `${b.make} ${b.model} ${b.engine} ${b.note || ""} ${thoughts} ${b.category} ${b.origin.country} ${b.year || ""}`.toLowerCase();
     return searchQuery.split(/\s+/).every((term) => hay.includes(term));
   }
 
@@ -590,6 +720,12 @@
       specs.append(el("span", null, `${b.cc}cc`), el("span", null, b.engine), el("span", null, b.category));
       body.append(specs);
       if (b.note) body.append(el("p", { class: "card-story" }, `“${b.note}”`));
+      const thoughts = edits.get(b.seq)?.thoughts;
+      if (thoughts) {
+        const p = el("p", { class: "card-story owner-thought" }, `“${thoughts}”`);
+        p.append(el("span", { class: "owner-sig" }, ` — ${ownerFirst}`));
+        body.append(p);
+      }
       card.append(media, body);
       linkNode(card, b);
       card.addEventListener("click", () => openModal(b.seq));
@@ -1070,9 +1206,10 @@
     $("#csvBtn").addEventListener("click", () => {
       const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
       const lines = [
-        ["seq", "make", "model", "year", "cc", "engine", "hp_approx", "kg_approx", "category", "origin", "note"].join(","),
+        ["seq", "make", "model", "year", "cc", "engine", "hp_approx", "kg_approx", "category", "origin", "note", "andrews_thoughts"].join(","),
         ...bikes.map((b) => [b.seq, esc(b.make), esc(b.model), b.year ?? "", b.cc, esc(b.engine),
-          b.hp ?? "", b.kg ?? "", esc(b.category), esc(b.origin.country), esc(b.note || "")].join(",")),
+          b.hp ?? "", b.kg ?? "", esc(b.category), esc(b.origin.country), esc(b.note || ""),
+          esc(edits.get(b.seq)?.thoughts || "")].join(",")),
       ];
       const blob = new Blob([lines.join("\n")], { type: "text/csv" });
       const a = el("a", { href: URL.createObjectURL(blob), download: "the-garage.csv" });
@@ -1120,14 +1257,28 @@
     addSpec("Power-to-weight", b.pw ? `≈ ${b.pw.toFixed(2)} hp/kg` : null);
     addSpec("Arrived", `#${b.seq} in the collection`);
 
+    // owner's thoughts
+    const thoughts = edits.get(seq)?.thoughts || "";
+    $("#thoughtsText").textContent = thoughts;
+    $("#thoughtsText").hidden = !thoughts;
+    $("#thoughtsEdit").textContent = thoughts ? "✎ Edit" : "＋ Add your thoughts";
+    $("#thoughtsEditor").hidden = true;
+
+    // photo state + attribution
+    const hasOwnPhoto = Boolean(edits.get(seq)?.photo);
+    $("#photoRemove").hidden = !hasOwnPhoto;
     const src = $("#modalSource");
     src.innerHTML = "";
-    resolvePhoto(b).then((hit) => {
-      if (hit && modalSeq === seq) {
-        const a = el("a", { href: hit.page, target: "_blank", rel: "noopener" }, "Photo via Wikimedia Commons");
-        src.append(a);
-      }
-    });
+    if (hasOwnPhoto) {
+      src.textContent = "Andrew’s own photo.";
+    } else {
+      resolvePhoto(b).then((hit) => {
+        if (hit && modalSeq === seq && !edits.get(seq)?.photo) {
+          const a = el("a", { href: hit.page, target: "_blank", rel: "noopener" }, "Photo via Wikimedia Commons");
+          src.append(a);
+        }
+      });
+    }
 
     $("#modalCount").textContent = `${b.seq} / ${bikes.length}`;
     $("#modalPrev").disabled = b.seq === 1;
@@ -1152,27 +1303,90 @@
   $("#modalNext").addEventListener("click", () => { if (modalSeq < bikes.length) openModal(modalSeq + 1); });
   document.addEventListener("keydown", (e) => {
     if (modalSeq === null) return;
-    if (e.key === "Escape") closeModal();
-    else if (e.key === "ArrowLeft" && modalSeq > 1) openModal(modalSeq - 1);
+    const editorOpen = !$("#thoughtsEditor").hidden;
+    if (e.key === "Escape") {
+      if (editorOpen) closeThoughtsEditor();
+      else closeModal();
+      return;
+    }
+    // don't page through bikes while typing
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.key === "ArrowLeft" && modalSeq > 1) openModal(modalSeq - 1);
     else if (e.key === "ArrowRight" && modalSeq < bikes.length) openModal(modalSeq + 1);
+  });
+
+  /* ---------- modal editing: photo + thoughts ---------- */
+
+  $("#photoInput").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file || modalSeq === null) return;
+    try {
+      const photo = await processPhoto(file);
+      await saveEdit(modalSeq, { photo });
+      openModal(modalSeq); // refresh the modal media + attribution
+      renderGarage();      // refresh the card
+    } catch {
+      alert("Sorry — couldn't read that image. Try a JPEG or PNG.");
+    }
+  });
+
+  $("#photoRemove").addEventListener("click", async () => {
+    if (modalSeq === null) return;
+    await saveEdit(modalSeq, { photo: null });
+    openModal(modalSeq);
+    renderGarage();
+  });
+
+  function closeThoughtsEditor() {
+    $("#thoughtsEditor").hidden = true;
+    $("#thoughtsText").hidden = !$("#thoughtsText").textContent;
+    $("#thoughtsEdit").hidden = false;
+  }
+
+  $("#thoughtsEdit").addEventListener("click", () => {
+    $("#thoughtsInput").value = edits.get(modalSeq)?.thoughts || "";
+    $("#thoughtsEditor").hidden = false;
+    $("#thoughtsText").hidden = true;
+    $("#thoughtsEdit").hidden = true;
+    $("#thoughtsInput").focus();
+  });
+  $("#thoughtsCancel").addEventListener("click", closeThoughtsEditor);
+  $("#thoughtsSave").addEventListener("click", async () => {
+    if (modalSeq === null) return;
+    const text = $("#thoughtsInput").value.trim();
+    await saveEdit(modalSeq, { thoughts: text });
+    $("#thoughtsText").textContent = text;
+    $("#thoughtsEdit").textContent = text ? "✎ Edit" : "＋ Add your thoughts";
+    closeThoughtsEditor();
+    renderGarage();
   });
 
   /* ---------- boot ---------- */
 
-  renderKpis();
-  renderLegend();
-  renderVintage();
-  renderFilters();
-  renderGarage();
-  renderSpree();
-  renderLitres();
-  renderPower();
-  renderCategoryChart();
-  renderBrandChart();
-  renderDecadeChart();
-  renderNations();
-  renderStroke();
-  renderRepeats();
-  renderRecords();
-  renderTable();
+  (async function init() {
+    // load Andrew's saved edits before first paint so cards render with them
+    (await dbGetAll()).forEach((rec) => {
+      if (rec.photo) rec.photoURL = URL.createObjectURL(rec.photo);
+      edits.set(rec.seq, rec);
+    });
+    updateEditCount();
+
+    renderKpis();
+    renderLegend();
+    renderVintage();
+    renderFilters();
+    renderGarage();
+    renderSpree();
+    renderLitres();
+    renderPower();
+    renderCategoryChart();
+    renderBrandChart();
+    renderDecadeChart();
+    renderNations();
+    renderStroke();
+    renderRepeats();
+    renderRecords();
+    renderTable();
+  })();
 })();

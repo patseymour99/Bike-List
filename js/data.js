@@ -24,6 +24,7 @@
 
 const SAMPLE_DATA = false;
 const COLLECTING_SINCE = 2004;
+const OWNER = "Andrew Seymour";
 
 // Marque heritage — drives the "nations of the garage" view.
 const MAKE_INFO = {
