@@ -30,24 +30,30 @@
 
   <!-- Vintage timeline -->
   <section class="panel" aria-labelledby="vintageTitle">
-    <div class="panel-head">
-      <h2 id="vintageTitle">Seven decades of machinery</h2>
-      <p class="panel-sub">Every bike placed at its model year — from the 1953 Bullet to today</p>
+    <div class="panel-head with-action">
+      <div>
+        <h2 id="vintageTitle">Seven decades of machinery</h2>
+        <p class="panel-sub">Every bike placed at its model year — from the 1953 Bullet to today</p>
+      </div>
+      <button id="replayBtn" class="ghost-btn accent">▶ Replay the collection</button>
     </div>
+    <div id="replayCaption" class="replay-caption" hidden></div>
     <div id="brandLegend" class="legend" aria-label="Brand legend"></div>
     <div class="chart-scroll"><div id="vintageChart" class="chart"></div></div>
     <p class="chart-note" id="vintageNote"></p>
   </section>
 
   <!-- Garage grid -->
-  <section class="panel" aria-labelledby="garageTitle">
+  <section class="panel" id="garagePanel" aria-labelledby="garageTitle">
     <div class="panel-head">
       <h2 id="garageTitle">The garage</h2>
-      <p class="panel-sub">A place card for every machine, in the order they arrived</p>
+      <p class="panel-sub">A place card for every machine, in the order they arrived — click any card for the full story</p>
     </div>
     <div class="filter-row" id="filterRow">
       <div class="chip-group" id="categoryChips" role="group" aria-label="Filter by category"></div>
       <div class="select-group">
+        <input id="searchBox" class="search-box" type="search" placeholder="Search the garage…"
+               aria-label="Search bikes by name, engine or note">
         <label class="sort-label">Marque
           <select id="brandSelect"><option value="All">All</option></select>
         </label>
@@ -56,9 +62,15 @@
             <option value="seq">Order of arrival</option>
             <option value="cc">Engine size</option>
             <option value="year">Vintage</option>
+            <option value="power">Power</option>
+            <option value="pw">Power-to-weight</option>
           </select>
         </label>
       </div>
+    </div>
+    <div class="result-line">
+      <span id="resultCount"></span>
+      <button id="clearFilters" class="link-btn" hidden>Clear filters</button>
     </div>
     <div id="garageGrid" class="garage-grid"></div>
   </section>
@@ -68,14 +80,32 @@
     <section class="panel" aria-labelledby="spreeTitle">
       <div class="panel-head">
         <h2 id="spreeTitle">The buying spree</h2>
-        <p class="panel-sub">Engine size of each arrival, 1st to 57th</p>
+        <p class="panel-sub">Engine size of each arrival — click a dot for the bike</p>
       </div>
       <div class="chart-scroll"><div id="spreeChart" class="chart"></div></div>
+    </section>
+    <section class="panel" aria-labelledby="litresTitle">
+      <div class="panel-head">
+        <h2 id="litresTitle">The lifetime litres</h2>
+        <p class="panel-sub">Cumulative displacement, arrival by arrival</p>
+      </div>
+      <div class="chart-scroll"><div id="litresChart" class="chart"></div></div>
+    </section>
+  </div>
+
+  <div class="chart-duo">
+    <section class="panel" aria-labelledby="powerTitle">
+      <div class="panel-head">
+        <h2 id="powerTitle">Power vs weight</h2>
+        <p class="panel-sub">Every machine by muscle and mass — up and left is the wild corner</p>
+      </div>
+      <div class="chart-scroll"><div id="powerChart" class="chart"></div></div>
+      <p class="chart-note">Figures are typical claimed values — approximate, for the shape of things.</p>
     </section>
     <section class="panel" aria-labelledby="categoryTitle">
       <div class="panel-head">
         <h2 id="categoryTitle">What kind of rider?</h2>
-        <p class="panel-sub">The collection by category</p>
+        <p class="panel-sub">The collection by category — click a bar to filter the garage</p>
       </div>
       <div id="categoryChart" class="chart"></div>
     </section>
@@ -85,7 +115,7 @@
     <section class="panel" aria-labelledby="brandTitle">
       <div class="panel-head">
         <h2 id="brandTitle">The marque tally</h2>
-        <p class="panel-sub">Twenty makers, two clear favourites</p>
+        <p class="panel-sub">Twenty makers — click a bar to filter the garage</p>
       </div>
       <div id="brandChart" class="chart"></div>
     </section>
@@ -96,6 +126,24 @@
       </div>
       <div id="decadeChart" class="chart"></div>
       <p class="chart-note" id="decadeNote"></p>
+    </section>
+  </div>
+
+  <div class="chart-duo">
+    <section class="panel" aria-labelledby="nationsTitle">
+      <div class="panel-head">
+        <h2 id="nationsTitle">Nations of the garage</h2>
+        <p class="panel-sub">Where the marques call home</p>
+      </div>
+      <div id="nationsChart" class="chart"></div>
+    </section>
+    <section class="panel" aria-labelledby="strokeTitle">
+      <div class="panel-head">
+        <h2 id="strokeTitle">Two-stroke heart, four-stroke head</h2>
+        <p class="panel-sub">Engine type across each category</p>
+      </div>
+      <div id="strokeLegend" class="legend" aria-label="Engine type legend"></div>
+      <div id="strokeChart" class="chart"></div>
     </section>
   </div>
 
@@ -119,8 +167,12 @@
 
   <!-- Table view -->
   <section class="panel" id="tablePanel" hidden aria-labelledby="tableTitle">
-    <div class="panel-head">
-      <h2 id="tableTitle">Every bike, on the record</h2>
+    <div class="panel-head with-action">
+      <div>
+        <h2 id="tableTitle">Every bike, on the record</h2>
+        <p class="panel-sub">Click a column heading to sort</p>
+      </div>
+      <button id="csvBtn" class="ghost-btn">↓ Download CSV</button>
     </div>
     <div class="table-wrap"><table id="bikeTable"></table></div>
   </section>
@@ -132,6 +184,26 @@
 </footer>
 
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+
+<!-- Bike detail modal -->
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button id="modalClose" class="modal-close" aria-label="Close">✕</button>
+    <div id="modalMedia" class="modal-media"></div>
+    <div class="modal-body">
+      <div class="modal-topline"><span id="modalSeq" class="seq-badge"></span><span id="modalBrand" class="brand-chip"></span></div>
+      <h3 id="modalTitle"></h3>
+      <p id="modalNote" class="card-story"></p>
+      <dl id="modalSpecs" class="spec-grid"></dl>
+      <p id="modalSource" class="chart-note"></p>
+    </div>
+    <div class="modal-nav">
+      <button id="modalPrev" class="ghost-btn">← Previous</button>
+      <span id="modalCount" class="modal-count"></span>
+      <button id="modalNext" class="ghost-btn">Next →</button>
+    </div>
+  </div>
+</div>
 
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>

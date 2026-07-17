@@ -131,7 +131,8 @@ main { max-width: 1160px; margin: 0 auto; padding: 24px; display: grid; gap: 24p
 @media (max-width: 860px) { .chart-duo { grid-template-columns: 1fr; } }
 .chart { margin-top: 14px; }
 .chart-scroll { overflow-x: auto; }
-.chart svg { display: block; }
+.chart svg { display: block; max-width: 100%; height: auto; }
+.chart-scroll .chart svg { max-width: none; } /* wide charts scroll instead of shrinking */
 
 /* ---------- KPI row ---------- */
 .kpi-row {
@@ -238,3 +239,114 @@ th.num { text-align: right; }
 }
 
 .site-footer { max-width: 1160px; margin: 0 auto; padding: 8px 24px 40px; color: var(--text-muted); font-size: 13px; }
+
+/* ---------- panel head with an action button ---------- */
+.panel-head.with-action { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.ghost-btn.accent { color: var(--accent); border-color: var(--accent); }
+
+/* ---------- interactivity affordances ---------- */
+.clickable { cursor: pointer; }
+svg .clickable:hover { filter: brightness(1.1); }
+tr.clickable:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.record-card.clickable:hover { border-color: var(--accent); }
+
+/* ---------- linked highlighting (card ↔ chart dots) ---------- */
+.linked { transition: opacity 0.15s ease; }
+.linked.dim { opacity: 0.15; }
+circle.linked { transform-box: fill-box; transform-origin: center; transition: opacity 0.15s ease, transform 0.15s ease; }
+circle.linked.hl { transform: scale(1.45); }
+
+/* ---------- search + result line ---------- */
+.search-box {
+  font-family: inherit; font-size: 13px; color: var(--text-primary);
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 10px; min-width: 170px;
+}
+.search-box:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.result-line { display: flex; align-items: baseline; gap: 14px; margin-top: 12px; color: var(--text-muted); font-size: 13px; }
+.link-btn {
+  background: none; border: none; padding: 0; font-family: inherit; font-size: 13px;
+  color: var(--accent); cursor: pointer; text-decoration: underline;
+}
+
+/* ---------- replay ---------- */
+.replay-caption {
+  margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--page); font-size: 14px; color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.replay-caption .replay-n { color: var(--text-muted); margin-right: 4px; }
+.replay-caption .replay-total { float: right; color: var(--text-muted); font-size: 12.5px; }
+.dot-pending { opacity: 0; }
+.dot-pop { animation: dot-pop 0.35s ease; }
+@keyframes dot-pop {
+  0% { opacity: 0; transform: scale(0); }
+  60% { transform: scale(1.6); }
+  100% { opacity: 1; transform: scale(1); }
+}
+circle.dot-pop { transform-box: fill-box; transform-origin: center; }
+
+/* ---------- chart extras ---------- */
+.crosshair { stroke: var(--baseline); stroke-width: 1; stroke-dasharray: 3 3; }
+.iso-line { stroke: var(--grid); stroke-width: 1; stroke-dasharray: 4 4; }
+.iso-label { fill: var(--text-muted); font-size: 10px; }
+.bar-label-inverse { fill: #fff; font-size: 11px; font-weight: 600; }
+
+/* ---------- card photos ---------- */
+.bike-card .card-media, .modal-media { position: relative; }
+.card-media img, .modal-media img { opacity: 0; transition: opacity 0.35s ease; }
+.card-media img.loaded, .modal-media img.loaded { opacity: 1; }
+.photo-src {
+  position: absolute; right: 6px; bottom: 6px; z-index: 1;
+  font-size: 10px; text-decoration: none; color: var(--text-secondary);
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px;
+  opacity: 0; transition: opacity 0.15s ease;
+}
+.bike-card:hover .photo-src, .modal-media .photo-src { opacity: 1; }
+.photo-src:hover { color: var(--text-primary); }
+
+/* ---------- sortable table ---------- */
+th[role="button"] { cursor: pointer; user-select: none; }
+th[role="button"]:hover { color: var(--text-primary); }
+th .sort-arrow::after { content: ""; margin-left: 4px; }
+th[aria-sort="ascending"] .sort-arrow::after { content: "↑"; }
+th[aria-sort="descending"] .sort-arrow::after { content: "↓"; }
+th.sorted { color: var(--text-primary); }
+
+/* ---------- modal ---------- */
+body.modal-open { overflow: hidden; }
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 20;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal-backdrop[hidden] { display: none; } /* the flex rule must not defeat `hidden` */
+.modal {
+  position: relative; width: min(680px, 100%); max-height: calc(100vh - 40px);
+  overflow-y: auto; border-radius: 16px; background: var(--surface-1);
+  border: 1px solid var(--border); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4);
+}
+.modal-close {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-1) 85%, transparent);
+  color: var(--text-primary); font-size: 14px; cursor: pointer;
+}
+.modal-media { aspect-ratio: 16/9; background: var(--page); border-bottom: 1px solid var(--border); }
+.modal-media img, .modal-media svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.modal-body { padding: 18px 22px 6px; }
+.modal-topline { display: flex; align-items: center; gap: 12px; }
+.modal-body h3 { margin: 8px 0 4px; font-size: 22px; }
+.spec-grid {
+  display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px;
+  margin: 14px 0 10px; font-size: 13.5px;
+}
+.spec-grid dt { color: var(--text-muted); }
+.spec-grid dd { margin: 0; color: var(--text-primary); }
+.modal-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 22px 18px; gap: 12px;
+}
+.modal-nav .ghost-btn:disabled { opacity: 0.4; cursor: default; }
+.modal-count { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }

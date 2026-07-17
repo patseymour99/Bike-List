@@ -12,7 +12,14 @@
 
   /* ---------- data prep ---------- */
 
-  const bikes = BIKES.map((b, i) => ({ ...b, seq: i + 1 }));
+  const bikes = BIKES.map((b, i) => ({
+    ...b,
+    seq: i + 1,
+    stroke: /2-stroke/i.test(b.engine || "") ? "Two-stroke" : "Four-stroke",
+    origin: (typeof MAKE_INFO !== "undefined" && MAKE_INFO[b.make]) || { country: "Elsewhere", flag: "🏁" },
+    pw: b.hp && b.kg ? b.hp / b.kg : null,
+  }));
+  const bySeq = new Map(bikes.map((b) => [b.seq, b]));
 
   const CATEGORIES = ["Off-road", "Trials", "Road", "Adventure", "Scooter", "Classic", "Mini"];
 
@@ -74,6 +81,25 @@
     `<div class="tt-title">#${b.seq} · ${b.make} ${b.model}</div>
      <div class="tt-sub">${b.year !== null ? b.year + " · " : ""}${b.cc}cc ${b.engine ? b.engine.toLowerCase() : ""} · ${b.category}</div>`;
 
+  /* ---------- linked highlighting ----------
+     Every mark that represents one bike (card, timeline dot, spree dot,
+     power dot) carries class "linked" + data-seq. Hovering any of them
+     spotlights that bike everywhere. */
+
+  function setHighlight(seq) {
+    document.querySelectorAll(".linked").forEach((n) => {
+      const match = seq !== null && Number(n.dataset.seq) === seq;
+      n.classList.toggle("dim", seq !== null && !match);
+      n.classList.toggle("hl", match);
+    });
+  }
+  function linkNode(node, b) {
+    node.classList.add("linked");
+    node.dataset.seq = b.seq;
+    node.addEventListener("mouseenter", () => setHighlight(b.seq));
+    node.addEventListener("mouseleave", () => setHighlight(null));
+  }
+
   /* ---------- theme toggle ---------- */
 
   const root = document.documentElement;
@@ -100,12 +126,14 @@
     const row = $("#kpiRow");
     const years = NOW - COLLECTING_SINCE;
     const biggest = bikes.reduce((a, b) => (b.cc > a.cc ? b : a));
+    const totalHp = bikes.reduce((s, b) => s + (b.hp || 0), 0);
     const kpis = [
       { label: "Bikes owned", value: bikes.length, note: `since ${COLLECTING_SINCE}` },
       { label: "Buying rate", value: (bikes.length / years).toFixed(1), note: "bikes a year, every year" },
       { label: "Marques ridden", value: brandsByCount.length, note: `${topBrands[0]} leads with ${brandCount.get(topBrands[0])}` },
       { label: "Vintage span", value: `${newest.year - oldest.year} yrs`, note: `${oldest.year} Bullet to ${newest.year} ${newest.model}` },
       { label: "Biggest engine", value: `${biggest.cc}cc`, note: `${biggest.make} ${biggest.model}` },
+      { label: "Combined power", value: `${totalHp.toLocaleString()} hp`, note: "every engine at full noise" },
     ];
     kpis.forEach((k) => {
       const t = el("div", { class: "stat-tile" });
@@ -132,6 +160,8 @@
   }
 
   /* ---------- vintage timeline (stacked dots per model year) ---------- */
+
+  const vintageDots = new Map(); // seq -> circle, for the replay
 
   function renderVintage() {
     const padL = 20, padR = 20, padB = 30, padT = 30;
@@ -161,8 +191,12 @@
         const dot = svgEl("circle", {
           cx: x(yr), cy: baseY - dotR - 1 - i * dotGap, r: dotR,
           fill: brandColor(b.make), stroke: "var(--surface-1)", "stroke-width": 2,
+          class: "clickable",
         });
         bindTip(dot, () => bikeTip(b));
+        linkNode(dot, b);
+        dot.addEventListener("click", () => openModal(b.seq));
+        vintageDots.set(b.seq, dot);
         svg.append(dot);
       });
     });
@@ -176,8 +210,47 @@
     $("#vintageChart").append(svg);
     const unknown = bikes.length - knownYears.length;
     $("#vintageNote").textContent =
-      `${unknown} bikes without a recorded model year appear in the garage below but not on this axis. Hover any dot for the bike.`;
+      `${unknown} bikes without a recorded model year appear in the garage below but not on this axis. Hover any dot for the bike; click it for the full card.`;
   }
+
+  /* ---------- replay the collection ---------- */
+
+  let replayTimer = null;
+
+  function stopReplay(finished) {
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    vintageDots.forEach((d) => d.classList.remove("dot-pending", "dot-pop"));
+    $("#replayBtn").textContent = "▶ Replay the collection";
+    if (!finished) $("#replayCaption").hidden = true;
+  }
+
+  function startReplay() {
+    const caption = $("#replayCaption");
+    vintageDots.forEach((d) => d.classList.add("dot-pending"));
+    caption.hidden = false;
+    $("#replayBtn").textContent = "■ Stop";
+    let i = 0, litres = 0;
+    const step = () => {
+      if (i >= bikes.length) {
+        caption.innerHTML = `<strong>${bikes.length} bikes</strong> · ${litres.toFixed(1)} litres of engine, ` +
+          `${NOW - COLLECTING_SINCE} years — and counting.`;
+        stopReplay(true);
+        return;
+      }
+      const b = bikes[i++];
+      litres += b.cc / 1000;
+      caption.innerHTML =
+        `<span class="replay-n">#${b.seq}/${bikes.length}</span> <strong>${b.make} ${b.model}</strong>` +
+        `${b.year !== null ? " · " + b.year : ""} · ${b.cc}cc` +
+        ` <span class="replay-total">running total ${litres.toFixed(1)} L</span>`;
+      const dot = vintageDots.get(b.seq);
+      if (dot) { dot.classList.remove("dot-pending"); dot.classList.add("dot-pop"); }
+    };
+    step();
+    replayTimer = setInterval(step, 260);
+  }
+
+  $("#replayBtn").addEventListener("click", () => (replayTimer ? stopReplay(false) : startReplay()));
 
   /* ---------- bike illustrations (consistent style, authentic liveries) ---------- */
 
@@ -316,34 +389,78 @@
     return svg;
   }
 
-  /* ---------- real photos via Wikimedia Commons ---------- */
+  /* ---------- real photos via Wikimedia Commons ----------
 
-  // Each card asks the Commons API (CORS-enabled) for a real photo of the
-  // model, picked from the bike's tuned `search` term. Choices are cached in
-  // localStorage so the lookup happens once per browser. Offline, or when a
-  // model has no usable photo, the card keeps its livery illustration.
-  const IMG_CACHE_KEY = "garage-img-cache-v1";
+     Each unique model asks the Commons API (CORS-enabled) for candidate
+     photos, then SCORES them instead of taking the first hit:
+       · JPEG/PNG only, minimum size, landscape strongly preferred
+       · titles that look like detail shots (engines, logos, dashboards,
+         brochures…) are rejected outright
+       · resolution and model-name matches earn bonus points
+     The winner is cached in localStorage so the lookup happens once per
+     browser. Offline, or when a model has no usable photo, the card keeps
+     its livery illustration. */
+
+  const IMG_CACHE_KEY = "garage-img-cache-v2";
   let imgCache = {};
   try { imgCache = JSON.parse(localStorage.getItem(IMG_CACHE_KEY) || "{}"); } catch { /* fresh cache */ }
   const photoLookups = new Map();
+
+  const BAD_SUBJECT =
+    /logo|badge|emblem|crest|\bengine\b|\bmotor\b|exhaust|silencer|cylinder|carburet|crank|piston|cockpit|dashboard|speedo|instrument|odometer|drawing|diagram|sketch|blueprint|brochure|advert|poster|leaflet|helmet|jacket|glove|boot|patent|toy|die.?cast|scale model|lego|tank\b|\bseat\b|\bwheel\b|\bfork\b|swingarm|sprocket|number plate|licence|license plate/i;
+
+  function scorePhoto(info, title, tokens, index) {
+    if (!info || !/^image\/(jpeg|png)$/.test(info.mime || "")) return -Infinity;
+    const w = info.width || 0, h = info.height || 0;
+    if (w < 500 || h < 350) return -Infinity;           // too small to look good
+    if (BAD_SUBJECT.test(title)) return -Infinity;      // detail shot, not a bike
+    const aspect = w / h;
+    let s = 0;
+    s -= Math.min(3, Math.abs(aspect - 1.5) * 2);       // want landscape ≈3:2 (card is 16:10)
+    if (aspect < 1) s -= 2.5;                           // portrait crops badly
+    if (aspect > 2.4) s -= 2;                           // panoramas crop badly too
+    s += Math.min(w, 1600) / 1600;                      // sharper is better
+    const t = title.toLowerCase();
+    tokens.forEach((tok) => { if (t.includes(tok)) s += 0.7; });
+    s -= index * 0.05;                                  // slight nod to search relevance
+    return s;
+  }
+
+  function commonsSearch(query) {
+    const url = "https://commons.wikimedia.org/w/api.php" +
+      "?action=query&generator=search" +
+      `&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=20` +
+      "&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1200&format=json&origin=*";
+    return fetch(url).then((res) => res.json()).then((json) =>
+      (json && json.query && json.query.pages ? Object.values(json.query.pages) : [])
+        .sort((a, b) => a.index - b.index)
+    );
+  }
+
+  function pickBest(pages, tokens) {
+    let best = null, bestScore = 0.01; // must beat a small positive floor
+    pages.forEach((pg, i) => {
+      const info = pg.imageinfo && pg.imageinfo[0];
+      const s = scorePhoto(info, pg.title || "", tokens, i) + 3; // rebase: typical scores are ±3
+      if (s > bestScore) { bestScore = s; best = { url: info.thumburl || info.url, page: info.descriptionurl, title: pg.title }; }
+    });
+    return best;
+  }
 
   function resolvePhoto(b) {
     const key = b.search || `${b.make} ${b.model}`;
     if (key in imgCache) return Promise.resolve(imgCache[key]);
     if (photoLookups.has(key)) return photoLookups.get(key);
-    const q = `${key} motorcycle`;
-    const url = "https://commons.wikimedia.org/w/api.php" +
-      "?action=query&generator=search" +
-      `&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=8` +
-      "&prop=imageinfo&iiprop=url|mime&iiurlwidth=800&format=json&origin=*";
-    const p = fetch(url)
-      .then((res) => res.json())
-      .then((json) => {
-        const pages = json && json.query && json.query.pages ? Object.values(json.query.pages) : [];
-        pages.sort((a, b2) => a.index - b2.index);
-        const pick = pages.map((pg) => pg.imageinfo && pg.imageinfo[0])
-          .find((i) => i && i.mime === "image/jpeg");
-        imgCache[key] = pick ? { url: pick.thumburl || pick.url, page: pick.descriptionurl } : null;
+    const tokens = key.toLowerCase().split(/[\s-]+/).filter((t) => t.length >= 2);
+    const p = commonsSearch(`${key} motorcycle`)
+      .then((pages) => {
+        const best = pickBest(pages, tokens);
+        if (best) return best;
+        // fall back to a looser query before giving up
+        return commonsSearch(`${b.make} ${b.model}`).then((more) => pickBest(more, tokens));
+      })
+      .then((best) => {
+        imgCache[key] = best || null;
         try { localStorage.setItem(IMG_CACHE_KEY, JSON.stringify(imgCache)); } catch { /* storage full */ }
         return imgCache[key];
       })
@@ -358,19 +475,22 @@
     const limg = el("img", { src: local, alt: `${b.make} ${b.model}` });
     limg.addEventListener("load", () => {
       media.dataset.src = "local";
+      limg.classList.add("loaded");
       media.replaceChildren(limg);
     });
     resolvePhoto(b).then((hit) => {
       if (!hit || media.dataset.src === "local" || !media.isConnected) return;
-      const rimg = el("img", {
-        src: hit.url, alt: `${b.make} ${b.model}`,
-        title: `${b.make} ${b.model} — photo via Wikimedia Commons (click for source)`,
-      });
+      const rimg = el("img", { src: hit.url, alt: `${b.make} ${b.model}` });
       rimg.addEventListener("load", () => {
         if (media.dataset.src === "local") return;
-        const link = el("a", { href: hit.page, target: "_blank", rel: "noopener" });
-        link.append(rimg);
-        media.replaceChildren(link);
+        media.replaceChildren(rimg);
+        requestAnimationFrame(() => rimg.classList.add("loaded"));
+        const src = el("a", {
+          class: "photo-src", href: hit.page, target: "_blank", rel: "noopener",
+          title: "Photo via Wikimedia Commons — view source",
+        }, "Commons ↗");
+        src.addEventListener("click", (e) => e.stopPropagation());
+        media.append(src);
       });
     });
   }
@@ -380,18 +500,29 @@
   let activeCategory = "All";
   let activeBrand = "All";
   let sortKey = "seq";
+  let searchQuery = "";
+
+  function setCategory(cat) {
+    activeCategory = cat;
+    $("#categoryChips").querySelectorAll(".chip").forEach((ch) =>
+      ch.setAttribute("aria-pressed", ch.textContent === cat ? "true" : "false"));
+    renderGarage();
+  }
+  function setBrand(m) {
+    activeBrand = m;
+    $("#brandSelect").value = m;
+    renderGarage();
+  }
+  function jumpToGarage() {
+    $("#garagePanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   function renderFilters() {
     const box = $("#categoryChips");
     ["All", ...CATEGORIES].forEach((cat) => {
       const chip = el("button", { class: "chip", "aria-pressed": cat === activeCategory ? "true" : "false" });
       chip.append(document.createTextNode(cat));
-      chip.addEventListener("click", () => {
-        activeCategory = cat;
-        box.querySelectorAll(".chip").forEach((ch) => ch.setAttribute("aria-pressed", "false"));
-        chip.setAttribute("aria-pressed", "true");
-        renderGarage();
-      });
+      chip.addEventListener("click", () => setCategory(cat));
       box.append(chip);
     });
     const sel = $("#brandSelect");
@@ -400,6 +531,18 @@
     });
     sel.addEventListener("change", (e) => { activeBrand = e.target.value; renderGarage(); });
     $("#sortSelect").addEventListener("change", (e) => { sortKey = e.target.value; renderGarage(); });
+    $("#searchBox").addEventListener("input", (e) => { searchQuery = e.target.value.trim().toLowerCase(); renderGarage(); });
+    $("#clearFilters").addEventListener("click", () => {
+      searchQuery = ""; $("#searchBox").value = "";
+      activeBrand = "All"; $("#brandSelect").value = "All";
+      setCategory("All");
+    });
+  }
+
+  function matchesSearch(b) {
+    if (!searchQuery) return true;
+    const hay = `${b.make} ${b.model} ${b.engine} ${b.note || ""} ${b.category} ${b.origin.country} ${b.year || ""}`.toLowerCase();
+    return searchQuery.split(/\s+/).every((term) => hay.includes(term));
   }
 
   function renderGarage() {
@@ -407,15 +550,26 @@
     grid.innerHTML = "";
     let list = bikes.filter((b) =>
       (activeCategory === "All" || b.category === activeCategory) &&
-      (activeBrand === "All" || b.make === activeBrand)
+      (activeBrand === "All" || b.make === activeBrand) &&
+      matchesSearch(b)
     );
     list = [...list].sort((a, b) =>
       sortKey === "seq" ? a.seq - b.seq :
       sortKey === "cc" ? b.cc - a.cc :
+      sortKey === "power" ? (b.hp ?? 0) - (a.hp ?? 0) :
+      sortKey === "pw" ? (b.pw ?? 0) - (a.pw ?? 0) :
       (a.year ?? 9999) - (b.year ?? 9999)
     );
+
+    const filtered = activeCategory !== "All" || activeBrand !== "All" || searchQuery;
+    $("#resultCount").textContent = filtered
+      ? `Showing ${list.length} of ${bikes.length} bikes`
+      : `All ${bikes.length} bikes`;
+    $("#clearFilters").hidden = !filtered;
+
     list.forEach((b) => {
-      const card = el("article", { class: "bike-card" });
+      const card = el("article", { class: "bike-card clickable", tabindex: "0", role: "button",
+        "aria-label": `${b.make} ${b.model} — open details` });
       const media = el("div", { class: "card-media" });
       // Start with the illustration; upgrade to a real photo — a local file
       // (b.image or scripts/fetch_images.mjs output) or a Wikimedia lookup.
@@ -437,6 +591,11 @@
       body.append(specs);
       if (b.note) body.append(el("p", { class: "card-story" }, `“${b.note}”`));
       card.append(media, body);
+      linkNode(card, b);
+      card.addEventListener("click", () => openModal(b.seq));
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openModal(b.seq); }
+      });
       grid.append(card);
     });
   }
@@ -464,8 +623,11 @@
       const dot = svgEl("circle", {
         cx: x(b.seq), cy: y(b.cc), r: 5,
         fill: brandColor(b.make), stroke: "var(--surface-1)", "stroke-width": 1.5,
+        class: "clickable",
       });
       bindTip(dot, () => bikeTip(b));
+      linkNode(dot, b);
+      dot.addEventListener("click", () => openModal(b.seq));
       svg.append(dot);
     });
     svg.append(svgEl("text", {
@@ -473,6 +635,125 @@
     }, `${biggest.make} ${biggest.cc}cc`));
 
     $("#spreeChart").append(svg);
+  }
+
+  /* ---------- the lifetime litres (cumulative displacement) ---------- */
+
+  function renderLitres() {
+    const W = 520, H = 280, padL = 46, padR = 20, padT = 18, padB = 34;
+    const cum = [];
+    let running = 0;
+    bikes.forEach((b) => { running += b.cc / 1000; cum.push(running); });
+    const total = running;
+    const yMax = Math.ceil(total / 10) * 10;
+    const x = (seq) => padL + ((seq - 1) / (bikes.length - 1)) * (W - padL - padR);
+    const y = (litres) => padT + (1 - litres / yMax) * (H - padT - padB);
+
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Cumulative engine displacement by arrival" });
+
+    for (let l = 0; l <= yMax; l += 10) {
+      svg.append(svgEl("line", { x1: padL, y1: y(l), x2: W - padR, y2: y(l), class: l === 0 ? "baseline-line" : "gridline" }));
+      svg.append(svgEl("text", { x: padL - 8, y: y(l) + 4, "text-anchor": "end", class: "axis-label" }, `${l}L`));
+    }
+    [1, 10, 20, 30, 40, 50, bikes.length].forEach((n) => {
+      svg.append(svgEl("text", { x: x(n), y: H - padB + 18, "text-anchor": "middle", class: "axis-label" }, `#${n}`));
+    });
+
+    // step area + line
+    let dArea = `M ${x(1)} ${y(0)}`;
+    let dLine = "";
+    bikes.forEach((b, i) => {
+      const px = x(b.seq), py = y(cum[i]);
+      dArea += ` L ${px} ${py}`;
+      dLine += (i === 0 ? `M ${px} ${py}` : ` L ${px} ${py}`);
+    });
+    dArea += ` L ${x(bikes.length)} ${y(0)} Z`;
+    svg.append(svgEl("path", { d: dArea, fill: "var(--seq-450)", "fill-opacity": 0.14, stroke: "none" }));
+    svg.append(svgEl("path", { d: dLine, fill: "none", stroke: "var(--seq-450)", "stroke-width": 2 }));
+
+    // end marker + label
+    svg.append(svgEl("circle", { cx: x(bikes.length), cy: y(total), r: 4.5, fill: "var(--seq-450)", stroke: "var(--surface-1)", "stroke-width": 1.5 }));
+    svg.append(svgEl("text", { x: x(bikes.length) - 6, y: y(total) - 10, "text-anchor": "end", class: "bar-label" },
+      `${total.toFixed(1)} litres`));
+
+    // crosshair hover
+    const cross = svgEl("line", { y1: padT, y2: y(0), class: "crosshair", visibility: "hidden" });
+    const marker = svgEl("circle", { r: 5, fill: "var(--seq-450)", stroke: "var(--surface-1)", "stroke-width": 1.5, visibility: "hidden" });
+    svg.append(cross, marker);
+    const overlay = svgEl("rect", { x: padL, y: padT, width: W - padL - padR, height: H - padT - padB, fill: "transparent" });
+    overlay.addEventListener("mousemove", (e) => {
+      const rect = svg.getBoundingClientRect();
+      const sx = (e.clientX - rect.left) * (W / rect.width);
+      const seq = Math.max(1, Math.min(bikes.length,
+        Math.round((sx - padL) / (W - padL - padR) * (bikes.length - 1)) + 1));
+      const b = bySeq.get(seq);
+      const px = x(seq), py = y(cum[seq - 1]);
+      cross.setAttribute("x1", px); cross.setAttribute("x2", px);
+      cross.setAttribute("visibility", "visible");
+      marker.setAttribute("cx", px); marker.setAttribute("cy", py);
+      marker.setAttribute("visibility", "visible");
+      showTip(`${bikeTip(b)}<div class="tt-sub">running total: <strong>${cum[seq - 1].toFixed(1)} L</strong></div>`, e);
+    });
+    overlay.addEventListener("mouseleave", () => {
+      cross.setAttribute("visibility", "hidden");
+      marker.setAttribute("visibility", "hidden");
+      hideTip();
+    });
+    svg.append(overlay);
+
+    $("#litresChart").append(svg);
+  }
+
+  /* ---------- power vs weight scatter ---------- */
+
+  function renderPower() {
+    const W = 520, H = 300, padL = 46, padR = 18, padT = 24, padB = 38;
+    const xMax = Math.ceil(Math.max(...bikes.map((b) => b.kg || 0)) / 50) * 50;
+    const yMax = Math.ceil(Math.max(...bikes.map((b) => b.hp || 0)) / 30) * 30;
+    const x = (kg) => padL + (kg / xMax) * (W - padL - padR);
+    const y = (hp) => padT + (1 - hp / yMax) * (H - padT - padB);
+
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Power against weight for every bike" });
+
+    for (let hp = 0; hp <= yMax; hp += 30) {
+      svg.append(svgEl("line", { x1: padL, y1: y(hp), x2: W - padR, y2: y(hp), class: hp === 0 ? "baseline-line" : "gridline" }));
+      svg.append(svgEl("text", { x: padL - 8, y: y(hp) + 4, "text-anchor": "end", class: "axis-label" }, String(hp)));
+    }
+    for (let kg = 0; kg <= xMax; kg += 50) {
+      svg.append(svgEl("text", { x: x(kg), y: H - padB + 18, "text-anchor": "middle", class: "axis-label" }, String(kg)));
+    }
+    svg.append(svgEl("text", { x: W - padR, y: H - 6, "text-anchor": "end", class: "axis-label" }, "weight (kg)"));
+    svg.append(svgEl("text", { x: padL - 34, y: 14, class: "axis-label" }, "hp"));
+
+    // iso power-to-weight guides
+    [0.25, 0.5, 0.75].forEach((ratio) => {
+      const kgEnd = Math.min(xMax, yMax / ratio);
+      svg.append(svgEl("line", {
+        x1: x(0), y1: y(0), x2: x(kgEnd), y2: y(kgEnd * ratio), class: "iso-line",
+      }));
+      const lx = Math.min(kgEnd, xMax * 0.94);
+      svg.append(svgEl("text", { x: x(lx), y: y(lx * ratio) - 5, "text-anchor": "end", class: "iso-label" },
+        `${ratio} hp/kg`));
+    });
+
+    const bestPw = bikes.reduce((a, b) => ((b.pw ?? 0) > (a.pw ?? 0) ? b : a));
+    bikes.forEach((b) => {
+      if (b.hp == null || b.kg == null) return;
+      const dot = svgEl("circle", {
+        cx: x(b.kg), cy: y(b.hp), r: 5,
+        fill: brandColor(b.make), stroke: "var(--surface-1)", "stroke-width": 1.5,
+        class: "clickable",
+      });
+      bindTip(dot, () =>
+        `${bikeTip(b)}<div class="tt-sub">≈${b.hp} hp · ≈${b.kg} kg · <strong>${b.pw.toFixed(2)} hp/kg</strong></div>`);
+      linkNode(dot, b);
+      dot.addEventListener("click", () => openModal(b.seq));
+      svg.append(dot);
+    });
+    svg.append(svgEl("text", { x: x(bestPw.kg), y: y(bestPw.hp) - 10, "text-anchor": "middle", class: "bar-label" },
+      `${bestPw.make} ${bestPw.model}`));
+
+    $("#powerChart").append(svg);
   }
 
   /* ---------- category mix (horizontal bars, single hue) ---------- */
@@ -489,11 +770,13 @@
     counts.forEach((c, i) => {
       const yy = padT + i * rowH + (rowH - barH) / 2;
       svg.append(svgEl("text", { x: padL - 10, y: yy + barH / 2 + 4, "text-anchor": "end", class: "bar-label" }, c.cat));
-      const bar = svgEl("rect", { x: padL, y: yy, width: x(c.n) - padL, height: barH, rx: 4, fill: "var(--seq-450)" });
+      const bar = svgEl("rect", { x: padL, y: yy, width: x(c.n) - padL, height: barH, rx: 4, fill: "var(--seq-450)",
+        class: "clickable", role: "button", tabindex: "0", "aria-label": `Filter garage to ${c.cat}` });
       bindTip(bar, () => {
         const models = bikes.filter((b) => b.category === c.cat).map((b) => `${b.make} ${b.model}`);
-        return `<div class="tt-title">${c.cat} · ${c.n}</div><div class="tt-sub">${models.join("<br>")}</div>`;
+        return `<div class="tt-title">${c.cat} · ${c.n}</div><div class="tt-sub">${models.join("<br>")}</div><div class="tt-sub"><em>Click to filter the garage</em></div>`;
       });
+      bar.addEventListener("click", () => { setCategory(c.cat); jumpToGarage(); });
       svg.append(bar);
       svg.append(svgEl("text", { x: x(c.n) + 8, y: yy + barH / 2 + 4, class: "bar-label" }, String(c.n)));
     });
@@ -514,11 +797,13 @@
       const n = brandCount.get(m);
       const yy = padT + i * rowH + (rowH - barH) / 2;
       svg.append(svgEl("text", { x: padL - 10, y: yy + barH / 2 + 4, "text-anchor": "end", class: "bar-label" }, m));
-      const bar = svgEl("rect", { x: padL, y: yy, width: x(n) - padL, height: barH, rx: 4, fill: brandColor(m) });
+      const bar = svgEl("rect", { x: padL, y: yy, width: x(n) - padL, height: barH, rx: 4, fill: brandColor(m),
+        class: "clickable", role: "button", tabindex: "0", "aria-label": `Filter garage to ${m}` });
       bindTip(bar, () => {
         const models = bikes.filter((b) => b.make === m).map((b) => b.model);
-        return `<div class="tt-title">${m}</div><div class="tt-sub">${models.join("<br>")}</div>`;
+        return `<div class="tt-title">${m}</div><div class="tt-sub">${models.join("<br>")}</div><div class="tt-sub"><em>Click to filter the garage</em></div>`;
       });
+      bar.addEventListener("click", () => { setBrand(m); jumpToGarage(); });
       svg.append(bar);
       svg.append(svgEl("text", { x: x(n) + 8, y: yy + barH / 2 + 4, class: "bar-label" }, String(n)));
     });
@@ -566,6 +851,89 @@
       `${bikes.length - knownYears.length} bikes without a recorded model year are not counted here.`;
   }
 
+  /* ---------- nations of the garage ---------- */
+
+  function renderNations() {
+    const byCountry = new Map();
+    bikes.forEach((b) => {
+      const c = b.origin.country;
+      if (!byCountry.has(c)) byCountry.set(c, { flag: b.origin.flag, n: 0, makes: new Set() });
+      const e = byCountry.get(c);
+      e.n++; e.makes.add(b.make);
+    });
+    const counts = [...byCountry.entries()].sort((a, b) => b[1].n - a[1].n);
+
+    const rowH = 32, barH = 17, padL = 112, padR = 40, padT = 6;
+    const W = 520, H = padT + counts.length * rowH + 10;
+    const maxN = counts[0][1].n;
+    const x = (n) => padL + (n / maxN) * (W - padL - padR);
+
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Bikes per country of marque origin" });
+    counts.forEach(([country, e], i) => {
+      const yy = padT + i * rowH + (rowH - barH) / 2;
+      svg.append(svgEl("text", { x: padL - 10, y: yy + barH / 2 + 4, "text-anchor": "end", class: "bar-label" },
+        `${e.flag} ${country}`));
+      const bar = svgEl("rect", { x: padL, y: yy, width: x(e.n) - padL, height: barH, rx: 4, fill: "var(--seq-450)" });
+      bindTip(bar, () =>
+        `<div class="tt-title">${e.flag} ${country} · ${e.n} bikes</div><div class="tt-sub">${[...e.makes].join(", ")}</div>`);
+      svg.append(bar);
+      svg.append(svgEl("text", { x: x(e.n) + 8, y: yy + barH / 2 + 4, class: "bar-label" }, String(e.n)));
+    });
+    svg.append(svgEl("line", { x1: padL, y1: padT, x2: padL, y2: H - 8, class: "baseline-line" }));
+    $("#nationsChart").append(svg);
+  }
+
+  /* ---------- two-stroke vs four-stroke, by category ---------- */
+
+  const STROKES = ["Two-stroke", "Four-stroke"];
+  const strokeColor = (s) => (s === "Two-stroke" ? "var(--series-1)" : "var(--series-2)");
+
+  function renderStroke() {
+    const legend = $("#strokeLegend");
+    STROKES.forEach((s) => {
+      const item = el("span", { class: "legend-item" });
+      const sw = el("span", { class: "legend-swatch" });
+      sw.style.background = strokeColor(s);
+      item.append(sw, document.createTextNode(s));
+      legend.append(item);
+    });
+
+    const rows = CATEGORIES.map((cat) => {
+      const inCat = bikes.filter((b) => b.category === cat);
+      return { cat, two: inCat.filter((b) => b.stroke === "Two-stroke").length,
+        four: inCat.filter((b) => b.stroke === "Four-stroke").length };
+    }).sort((a, b) => (b.two + b.four) - (a.two + a.four));
+
+    const rowH = 34, barH = 18, padL = 92, padR = 40, padT = 6, gap = 2;
+    const W = 520, H = padT + rows.length * rowH + 10;
+    const maxN = Math.max(...rows.map((r) => r.two + r.four));
+    const scale = (n) => (n / maxN) * (W - padL - padR);
+
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Two-stroke and four-stroke bikes per category" });
+    rows.forEach((r, i) => {
+      const yy = padT + i * rowH + (rowH - barH) / 2;
+      svg.append(svgEl("text", { x: padL - 10, y: yy + barH / 2 + 4, "text-anchor": "end", class: "bar-label" }, r.cat));
+      let cx = padL;
+      [["Two-stroke", r.two], ["Four-stroke", r.four]].forEach(([s, n]) => {
+        if (!n) return;
+        const w = Math.max(0, scale(n) - (cx > padL ? gap : 0));
+        const seg = svgEl("rect", { x: cx + (cx > padL ? gap : 0), y: yy, width: w, height: barH, rx: 4, fill: strokeColor(s) });
+        bindTip(seg, () => {
+          const models = bikes.filter((b) => b.category === r.cat && b.stroke === s).map((b) => `${b.make} ${b.model}`);
+          return `<div class="tt-title">${r.cat} · ${s.toLowerCase()} · ${n}</div><div class="tt-sub">${models.join("<br>")}</div>`;
+        });
+        svg.append(seg);
+        if (w > 18) svg.append(svgEl("text", {
+          x: cx + (cx > padL ? gap : 0) + w / 2, y: yy + barH / 2 + 4, "text-anchor": "middle", class: "bar-label-inverse",
+        }, String(n)));
+        cx += scale(n);
+      });
+      svg.append(svgEl("text", { x: cx + 8, y: yy + barH / 2 + 4, class: "bar-label" }, String(r.two + r.four)));
+    });
+    svg.append(svgEl("line", { x1: padL, y1: padT, x2: padL, y2: H - 8, class: "baseline-line" }));
+    $("#strokeChart").append(svg);
+  }
+
   /* ---------- bought it again ---------- */
 
   function renderRepeats() {
@@ -579,12 +947,13 @@
       .sort((a, b) => b[1].length - a[1].length);
     const row = $("#repeatRow");
     repeats.forEach(([name, list]) => {
-      const c = el("div", { class: "record-card" });
+      const c = el("div", { class: "record-card clickable", tabindex: "0", role: "button" });
       c.append(
         el("div", { class: "rec-label" }, `owned ×${list.length}`),
         el("div", { class: "rec-value" }, name),
         el("div", { class: "rec-note" }, `arrivals #${list.map((b) => b.seq).join(", #")}`)
       );
+      c.addEventListener("click", () => openModal(list[0].seq));
       row.append(c);
     });
   }
@@ -594,51 +963,101 @@
   function renderRecords() {
     const biggest = bikes.reduce((a, b) => (b.cc > a.cc ? b : a));
     const smallest = bikes.reduce((a, b) => (b.cc < a.cc ? b : a));
+    const lightest = bikes.reduce((a, b) => ((b.kg ?? 1e9) < (a.kg ?? 1e9) ? b : a));
+    const heaviest = bikes.reduce((a, b) => ((b.kg ?? 0) > (a.kg ?? 0) ? b : a));
+    const punchiest = bikes.reduce((a, b) => ((b.pw ?? 0) > (a.pw ?? 0) ? b : a));
     const avgCc = Math.round(bikes.reduce((s, b) => s + b.cc, 0) / bikes.length);
     const totalCc = bikes.reduce((s, b) => s + b.cc, 0);
     const records = [
-      { label: "The elder", value: `${oldest.make} ${oldest.model}`, note: `${oldest.year} — the oldest machine in the story` },
-      { label: "Box fresh", value: `${newest.make} ${newest.model}`, note: `${newest.year} — the newest` },
-      { label: "The monster", value: `${biggest.make} ${biggest.model}`, note: `${biggest.cc}cc — the biggest engine` },
-      { label: "The tiddler", value: `${smallest.make} ${smallest.model}`, note: `${smallest.cc}cc — the smallest` },
-      { label: "Average engine", value: `${avgCc}cc`, note: "across all 57" },
+      { label: "The elder", value: `${oldest.make} ${oldest.model}`, note: `${oldest.year} — the oldest machine in the story`, seq: oldest.seq },
+      { label: "Box fresh", value: `${newest.make} ${newest.model}`, note: `${newest.year} — the newest`, seq: newest.seq },
+      { label: "The monster", value: `${biggest.make} ${biggest.model}`, note: `${biggest.cc}cc — the biggest engine`, seq: biggest.seq },
+      { label: "The tiddler", value: `${smallest.make} ${smallest.model}`, note: `${smallest.cc}cc — the smallest`, seq: smallest.seq },
+      { label: "The featherweight", value: `${lightest.make} ${lightest.model}`, note: `≈${lightest.kg} kg — barely there`, seq: lightest.seq },
+      { label: "The anvil", value: `${heaviest.make} ${heaviest.model}`, note: `≈${heaviest.kg} kg — bring a friend`, seq: heaviest.seq },
+      { label: "Pound-for-pound", value: `${punchiest.make} ${punchiest.model}`, note: `≈${punchiest.pw.toFixed(2)} hp/kg — the best power-to-weight`, seq: punchiest.seq },
+      { label: "Average engine", value: `${avgCc}cc`, note: `across all ${bikes.length}` },
       { label: "Lifetime displacement", value: `${(totalCc / 1000).toFixed(1)} litres`, note: "all engines combined" },
     ];
     const row = $("#recordsRow");
     records.forEach((r) => {
-      const c = el("div", { class: "record-card" });
+      const c = el("div", { class: "record-card" + (r.seq ? " clickable" : "") });
       c.append(
         el("div", { class: "rec-label" }, r.label),
         el("div", { class: "rec-value" }, r.value),
         el("div", { class: "rec-note" }, r.note)
       );
+      if (r.seq) {
+        c.setAttribute("tabindex", "0");
+        c.setAttribute("role", "button");
+        c.addEventListener("click", () => openModal(r.seq));
+      }
       row.append(c);
     });
   }
 
-  /* ---------- table view ---------- */
+  /* ---------- table view (sortable, exportable) ---------- */
+
+  const COLUMNS = [
+    { key: "seq", label: "#", num: true, get: (b) => b.seq },
+    { key: "make", label: "Make", get: (b) => b.make },
+    { key: "model", label: "Model", get: (b) => b.model },
+    { key: "year", label: "Model year", num: true, get: (b) => b.year, fmt: (v) => (v !== null ? String(v) : "—") },
+    { key: "cc", label: "cc", num: true, get: (b) => b.cc },
+    { key: "engine", label: "Engine", get: (b) => b.engine },
+    { key: "hp", label: "hp ≈", num: true, get: (b) => b.hp },
+    { key: "kg", label: "kg ≈", num: true, get: (b) => b.kg },
+    { key: "pw", label: "hp/kg", num: true, get: (b) => b.pw, fmt: (v) => (v ? v.toFixed(2) : "—") },
+    { key: "category", label: "Category", get: (b) => b.category },
+    { key: "country", label: "Origin", get: (b) => b.origin.country, fmt: (v, b) => `${b.origin.flag} ${v}` },
+  ];
+  let tableSort = { key: "seq", dir: 1 };
+
+  function renderTableBody() {
+    const table = $("#bikeTable");
+    const old = table.querySelector("tbody");
+    if (old) old.remove();
+    const col = COLUMNS.find((c) => c.key === tableSort.key);
+    const sorted = [...bikes].sort((a, b) => {
+      const va = col.get(a), vb = col.get(b);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return (typeof va === "number" ? va - vb : String(va).localeCompare(String(vb))) * tableSort.dir;
+    });
+    const tbody = el("tbody");
+    sorted.forEach((b) => {
+      const tr = el("tr", { class: "clickable" });
+      COLUMNS.forEach((c) => {
+        const v = c.get(b);
+        tr.append(el("td", { class: c.num ? "num" : "" }, c.fmt ? c.fmt(v, b) : String(v ?? "—")));
+      });
+      tr.addEventListener("click", () => openModal(b.seq));
+      tbody.append(tr);
+    });
+    table.append(tbody);
+    table.querySelectorAll("th").forEach((th) => {
+      const active = th.dataset.key === tableSort.key;
+      th.setAttribute("aria-sort", active ? (tableSort.dir === 1 ? "ascending" : "descending") : "none");
+      th.classList.toggle("sorted", active);
+    });
+  }
 
   function renderTable() {
     const table = $("#bikeTable");
     const head = el("tr");
-    [["#", true], ["Make", false], ["Model", false], ["Model year", true], ["cc", true], ["Engine", false], ["Category", false]]
-      .forEach(([h, num]) => head.append(el("th", { class: num ? "num" : "" }, h)));
-    const thead = el("thead"); thead.append(head);
-    const tbody = el("tbody");
-    bikes.forEach((b) => {
-      const tr = el("tr");
-      tr.append(
-        el("td", { class: "num" }, String(b.seq)),
-        el("td", null, b.make),
-        el("td", null, b.model),
-        el("td", { class: "num" }, b.year !== null ? String(b.year) : "—"),
-        el("td", { class: "num" }, String(b.cc)),
-        el("td", null, b.engine),
-        el("td", null, b.category)
-      );
-      tbody.append(tr);
+    COLUMNS.forEach((c) => {
+      const th = el("th", { class: c.num ? "num" : "", "data-key": c.key, tabindex: "0", role: "button" });
+      th.append(document.createTextNode(c.label), el("span", { class: "sort-arrow" }, ""));
+      th.addEventListener("click", () => {
+        tableSort = { key: c.key, dir: tableSort.key === c.key ? -tableSort.dir : 1 };
+        renderTableBody();
+      });
+      head.append(th);
     });
-    table.append(thead, tbody);
+    const thead = el("thead"); thead.append(head);
+    table.append(thead);
+    renderTableBody();
 
     const btn = $("#tableToggle");
     btn.addEventListener("click", () => {
@@ -647,7 +1066,96 @@
       btn.setAttribute("aria-pressed", panel.hidden ? "false" : "true");
       if (!panel.hidden) panel.scrollIntoView({ behavior: "smooth" });
     });
+
+    $("#csvBtn").addEventListener("click", () => {
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [
+        ["seq", "make", "model", "year", "cc", "engine", "hp_approx", "kg_approx", "category", "origin", "note"].join(","),
+        ...bikes.map((b) => [b.seq, esc(b.make), esc(b.model), b.year ?? "", b.cc, esc(b.engine),
+          b.hp ?? "", b.kg ?? "", esc(b.category), esc(b.origin.country), esc(b.note || "")].join(",")),
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+      const a = el("a", { href: URL.createObjectURL(blob), download: "the-garage.csv" });
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
   }
+
+  /* ---------- bike detail modal ---------- */
+
+  let modalSeq = null;
+
+  function openModal(seq) {
+    const b = bySeq.get(seq);
+    if (!b) return;
+    modalSeq = seq;
+    const backdrop = $("#modalBackdrop");
+
+    const media = $("#modalMedia");
+    media.dataset.src = "";
+    media.replaceChildren(silhouette(b));
+    attachPhoto(media, b);
+
+    $("#modalSeq").textContent = `#${b.seq} of ${bikes.length}`;
+    const brand = $("#modalBrand");
+    brand.innerHTML = "";
+    const sw = el("span", { class: "legend-swatch" });
+    sw.style.background = brandColor(b.make);
+    brand.append(sw, document.createTextNode(`${b.make} · ${b.origin.flag} ${b.origin.country}`));
+    $("#modalTitle").textContent = `${b.make} ${b.model}`;
+    $("#modalNote").textContent = b.note ? `“${b.note}”` : "";
+
+    const specs = $("#modalSpecs");
+    specs.innerHTML = "";
+    const addSpec = (dt, dd) => {
+      if (dd == null || dd === "") return;
+      specs.append(el("dt", null, dt), el("dd", null, dd));
+    };
+    addSpec("Model year", b.year !== null ? String(b.year) : "unrecorded");
+    addSpec("Displacement", `${b.cc}cc`);
+    addSpec("Engine", b.engine);
+    addSpec("Type", `${b.category} · ${b.stroke.toLowerCase()}`);
+    addSpec("Power", b.hp ? `≈ ${b.hp} hp` : null);
+    addSpec("Weight", b.kg ? `≈ ${b.kg} kg` : null);
+    addSpec("Power-to-weight", b.pw ? `≈ ${b.pw.toFixed(2)} hp/kg` : null);
+    addSpec("Arrived", `#${b.seq} in the collection`);
+
+    const src = $("#modalSource");
+    src.innerHTML = "";
+    resolvePhoto(b).then((hit) => {
+      if (hit && modalSeq === seq) {
+        const a = el("a", { href: hit.page, target: "_blank", rel: "noopener" }, "Photo via Wikimedia Commons");
+        src.append(a);
+      }
+    });
+
+    $("#modalCount").textContent = `${b.seq} / ${bikes.length}`;
+    $("#modalPrev").disabled = b.seq === 1;
+    $("#modalNext").disabled = b.seq === bikes.length;
+
+    backdrop.hidden = false;
+    document.body.classList.add("modal-open");
+    $("#modalClose").focus();
+  }
+
+  function closeModal() {
+    modalSeq = null;
+    $("#modalBackdrop").hidden = true;
+    document.body.classList.remove("modal-open");
+  }
+
+  $("#modalClose").addEventListener("click", closeModal);
+  $("#modalBackdrop").addEventListener("click", (e) => {
+    if (e.target === $("#modalBackdrop")) closeModal();
+  });
+  $("#modalPrev").addEventListener("click", () => { if (modalSeq > 1) openModal(modalSeq - 1); });
+  $("#modalNext").addEventListener("click", () => { if (modalSeq < bikes.length) openModal(modalSeq + 1); });
+  document.addEventListener("keydown", (e) => {
+    if (modalSeq === null) return;
+    if (e.key === "Escape") closeModal();
+    else if (e.key === "ArrowLeft" && modalSeq > 1) openModal(modalSeq - 1);
+    else if (e.key === "ArrowRight" && modalSeq < bikes.length) openModal(modalSeq + 1);
+  });
 
   /* ---------- boot ---------- */
 
@@ -657,9 +1165,13 @@
   renderFilters();
   renderGarage();
   renderSpree();
+  renderLitres();
+  renderPower();
   renderCategoryChart();
   renderBrandChart();
   renderDecadeChart();
+  renderNations();
+  renderStroke();
   renderRepeats();
   renderRecords();
   renderTable();

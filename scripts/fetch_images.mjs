@@ -7,12 +7,14 @@
  *
  *     node scripts/fetch_images.mjs
  *
- * For each bike it searches Commons for "<make> <model> motorcycle", downloads
- * the first result as images/bike-<nn>.jpg, and records the source page in
+ * For each bike it searches Commons, SCORES the candidates (same rules as the
+ * in-browser lookup: JPEG/PNG only, big enough, landscape preferred, no
+ * logos/engine-detail/brochure shots, model-name matches rewarded) and
+ * downloads the winner as images/bike-<nn>.jpg, recording the source page in
  * images/ATTRIBUTIONS.md (Commons images are freely licensed but most require
  * attribution). The dashboard automatically shows any images/bike-<nn>.jpg it
- * finds — no data edits needed. Delete a file to fall back to the illustration,
- * or replace it with a better photo of the actual bike.
+ * finds — no data edits needed. Delete a file to fall back to the web lookup /
+ * illustration, or replace it with a better photo of the actual bike.
  */
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -35,19 +37,57 @@ console.log(`Found ${bikes.length} bikes. Fetching from Wikimedia Commons…\n`)
 await mkdir(path.join(root, "images"), { recursive: true });
 const attributions = ["# Image sources", "", "Photos fetched from Wikimedia Commons — check each file page for its licence and author.", ""];
 const API = "https://commons.wikimedia.org/w/api.php";
+const HEADERS = { "User-Agent": "garage-dashboard/1.0 (personal project)" };
 let ok = 0;
+
+// Same scoring rules as js/app.js — keep the two in sync.
+const BAD_SUBJECT =
+  /logo|badge|emblem|crest|\bengine\b|\bmotor\b|exhaust|silencer|cylinder|carburet|crank|piston|cockpit|dashboard|speedo|instrument|odometer|drawing|diagram|sketch|blueprint|brochure|advert|poster|leaflet|helmet|jacket|glove|boot|patent|toy|die.?cast|scale model|lego|tank\b|\bseat\b|\bwheel\b|\bfork\b|swingarm|sprocket|number plate|licence|license plate/i;
+
+function scorePhoto(info, title, tokens, index) {
+  if (!info || !/^image\/(jpeg|png)$/.test(info.mime || "")) return -Infinity;
+  const w = info.width || 0, h = info.height || 0;
+  if (w < 500 || h < 350) return -Infinity;
+  if (BAD_SUBJECT.test(title)) return -Infinity;
+  const aspect = w / h;
+  let s = 0;
+  s -= Math.min(3, Math.abs(aspect - 1.5) * 2);
+  if (aspect < 1) s -= 2.5;
+  if (aspect > 2.4) s -= 2;
+  s += Math.min(w, 1600) / 1600;
+  const t = title.toLowerCase();
+  tokens.forEach((tok) => { if (t.includes(tok)) s += 0.7; });
+  s -= index * 0.05;
+  return s;
+}
+
+async function search(query) {
+  const url = `${API}?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}` +
+    "&gsrlimit=20&gsrnamespace=6&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1200&format=json";
+  const res = await fetch(url, { headers: HEADERS });
+  const json = await res.json();
+  return (json?.query?.pages ? Object.values(json.query.pages) : []).sort((a, b) => a.index - b.index);
+}
+
+function pickBest(pages, tokens) {
+  let best = null, bestScore = 0.01;
+  pages.forEach((pg, i) => {
+    const info = pg.imageinfo?.[0];
+    const s = scorePhoto(info, pg.title || "", tokens, i) + 3;
+    if (s > bestScore) { bestScore = s; best = info; }
+  });
+  return best;
+}
 
 for (const b of bikes) {
   const file = `bike-${String(b.seq).padStart(2, "0")}.jpg`;
-  const query = `${b.search || `${b.make} ${b.model}`} motorcycle`;
+  const key = b.search || `${b.make} ${b.model}`;
+  const tokens = key.toLowerCase().split(/[\s-]+/).filter((t) => t.length >= 2);
   try {
-    const url = `${API}?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=1&gsrnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json`;
-    const res = await fetch(url, { headers: { "User-Agent": "garage-dashboard/1.0 (personal project)" } });
-    const json = await res.json();
-    const pages = json?.query?.pages ? Object.values(json.query.pages) : [];
-    const info = pages[0]?.imageinfo?.[0];
-    if (!info?.thumburl) throw new Error("no result");
-    const imgRes = await fetch(info.thumburl, { headers: { "User-Agent": "garage-dashboard/1.0 (personal project)" } });
+    let info = pickBest(await search(`${key} motorcycle`), tokens);
+    if (!info) info = pickBest(await search(`${b.make} ${b.model}`), tokens);
+    if (!info?.thumburl) throw new Error("no usable photo in the results");
+    const imgRes = await fetch(info.thumburl, { headers: HEADERS });
     if (!imgRes.ok) throw new Error(`download failed (${imgRes.status})`);
     await writeFile(path.join(root, "images", file), Buffer.from(await imgRes.arrayBuffer()));
     attributions.push(`- \`${file}\` (#${b.seq} ${b.make} ${b.model}): ${info.descriptionurl || info.url}`);

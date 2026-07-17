@@ -6,17 +6,34 @@ Static site, zero dependencies — open `index.html` in a browser and it just wo
 
 ## Views
 
-- **Headline stats** — bikes owned, buying rate, marques, vintage span, biggest engine
-- **Seven decades of machinery** — every bike placed at its model year, coloured by marque
-- **The garage** — a place card for every machine in arrival order, filterable by
-  category and marque, sortable by arrival, engine size, or vintage
+- **Headline stats** — bikes owned, buying rate, marques, vintage span, biggest
+  engine, combined horsepower
+- **Seven decades of machinery** — every bike placed at its model year, coloured
+  by marque, with a **▶ Replay** button that re-buys the whole collection in
+  arrival order
+- **The garage** — a place card for every machine in arrival order, with search,
+  category/marque filters, and sorting by arrival, engine size, vintage, power,
+  or power-to-weight
 - **The buying spree** — engine size of each arrival, 1st to 57th
+- **The lifetime litres** — cumulative displacement, arrival by arrival
+- **Power vs weight** — every machine by muscle and mass, with hp/kg guide lines
 - **What kind of rider?** — the collection by category (off-road leads, obviously)
 - **The marque tally** — all the makers, from Yamaha and KTM down to the one-offs
 - **Vintages by decade** — when the bikes themselves were built
+- **Nations of the garage** — where the marques call home
+- **Two-stroke heart, four-stroke head** — engine type across each category
 - **Bought it again** — models owned more than once (WR 450 ×4…)
-- **Garage records** — the elder, the monster, the tiddler, lifetime displacement
-- **Table view** — the full record, one row per bike
+- **Garage records** — the elder, the monster, the tiddler, the featherweight,
+  the anvil, pound-for-pound, lifetime displacement
+- **Table view** — the full record, sortable by any column, with CSV export
+
+## Interactive bits
+
+- **Click any bike** — card, chart dot, record, or table row — for a detail
+  modal with photo, full specs, and ←/→ navigation through the collection.
+- **Hover a card** and the same bike lights up in every chart (and vice versa).
+- **Click a bar** in the category or marque charts to filter the garage to it.
+- **Search** matches make, model, engine, note, category, origin, and year.
 
 ## Updating the data
 
@@ -25,13 +42,17 @@ order it arrived:
 
 ```js
 { make: "Yamaha", model: "WR 450", year: 2008, cc: 450,
-  category: "Off-road", image: "images/wr450.jpg",
-  note: "WR450 number two." }
+  category: "Off-road", search: "Yamaha WR450F",
+  engine: "5-valve 4-stroke single", hp: 55, kg: 123,
+  image: "images/wr450.jpg", note: "WR450 number two." }
 ```
 
 - `year` is the bike's model year (`null` if unrecorded).
 - `category` is one of: Off-road, Trials, Road, Adventure, Scooter, Classic, Mini.
+- `hp` and `kg` are typical claimed figures — approximate, they feed the
+  power-to-weight view and are labelled "≈" everywhere they appear.
 - Engine sizes and model identifications are best-effort — correct them freely.
+- New marques need an entry in `MAKE_INFO` (country + flag) for the nations view.
 
 Every chart, stat, and record recomputes automatically from the list.
 
@@ -45,9 +66,12 @@ Cards show real photos, resolved in this priority order:
    machine with internet; it saves a Wikimedia Commons photo per bike into
    `images/` with an attribution list.
 3. **A live Wikimedia Commons lookup** — with no local file, the page finds a
-   photo of the model itself at view time (cached per browser; each photo links
-   to its Commons source page). The `search` field in `js/data.js` tunes the
-   query per bike.
+   photo of the model itself at view time. Candidates are *scored*, not taken
+   first-hit: too-small images, portraits, panoramas, and detail shots (logos,
+   engines, dashboards, brochures…) are rejected, and sharper photos whose
+   titles match the model win. Results are cached per browser and each photo
+   links to its Commons source page. The `search` field in `js/data.js` tunes
+   the query per bike.
 4. **The livery illustration** — the offline fallback when nothing else resolves.
 
 Wikimedia photos show *the model*, not Dad's actual bike — swapping in real
