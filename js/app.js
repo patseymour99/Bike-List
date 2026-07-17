@@ -93,9 +93,13 @@
       n.classList.toggle("hl", match);
     });
   }
+  // touch screens fire mouseenter on tap and never mouseleave, which would
+  // leave everything else dimmed — spotlight-on-hover is for pointers only
+  const canHover = window.matchMedia("(hover: hover)").matches;
   function linkNode(node, b) {
     node.classList.add("linked");
     node.dataset.seq = b.seq;
+    if (!canHover) return;
     node.addEventListener("mouseenter", () => setHighlight(b.seq));
     node.addEventListener("mouseleave", () => setHighlight(null));
   }
@@ -327,6 +331,11 @@
       `’${String(newest.year).slice(2)} ${newest.make} ${newest.model}`));
 
     $("#vintageChart").append(svg);
+    // small screens open on the busy recent decades, not the empty 1950s
+    requestAnimationFrame(() => {
+      const scroller = $("#vintageChart").closest(".chart-scroll");
+      if (scroller && scroller.clientWidth < W) scroller.scrollLeft = scroller.scrollWidth;
+    });
     const unknown = bikes.length - knownYears.length;
     $("#vintageNote").textContent =
       `${unknown} bikes without a recorded model year appear in the garage below but not on this axis. Hover any dot for the bike; click it for the full card.`;
@@ -761,6 +770,11 @@
 
     const wrap = el("div", { class: "garage-intro", role: "dialog", "aria-label": "Opening Andrew Seymour's garage" });
     const svg = svgEl("svg", { viewBox: "0 0 1200 700", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true" });
+    if (window.innerWidth < window.innerHeight) {
+      // portrait: frame just the sign + door, letterboxed on the matching dark ground
+      svg.setAttribute("viewBox", "235 30 730 640");
+      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    }
 
     const defs = svgEl("defs");
     defs.innerHTML = `
@@ -895,9 +909,11 @@
 
   function initReveals() {
     if (reducedMotion || !("IntersectionObserver" in window)) return;
+    // threshold 0, not a fraction: a fraction of a very tall panel (the 57-card
+    // garage) can never fit the viewport, and the panel would stay invisible
     const io = new IntersectionObserver((entries) => entries.forEach((en) => {
       if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
-    }), { threshold: 0.06 });
+    }), { threshold: 0, rootMargin: "0px 0px -8% 0px" });
     document.querySelectorAll("main .panel").forEach((p) => { p.classList.add("reveal"); io.observe(p); });
     document.querySelectorAll(".kpi-row .stat-tile").forEach((t, i) => {
       t.classList.add("reveal");

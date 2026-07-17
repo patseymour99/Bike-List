@@ -494,6 +494,60 @@ body.intro-lock { overflow: hidden; }
   backdrop-filter: blur(10px);
 }
 
+/* ---------- small screens ---------- */
+@media (max-width: 640px) {
+  .header-inner { padding: 18px 16px 14px; }
+  .masthead h1 { font-size: 25px; }
+  .tagline { font-size: 13.5px; }
+  .section-nav-inner { padding: 6px 10px; scrollbar-width: none; }
+  .section-nav-inner::-webkit-scrollbar { display: none; }
+
+  main { padding: 14px; gap: 14px; }
+  .panel { padding: 16px 14px; border-radius: 12px; }
+  .chart-duo { gap: 14px; }
+
+  /* KPI tiles: two-up, values sized so "2,717 hp" stays on one line */
+  .kpi-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-tile { padding: 12px 13px; }
+  .stat-tile .stat-value { font-size: 23px; }
+  .stat-tile .stat-label { font-size: 11px; }
+
+  /* bar charts: keep labels legible and scroll sideways instead of shrinking
+     (bare charts only — .chart-scroll wrappers already own their scrolling) */
+  .panel > .chart { overflow-x: auto; }
+  .chart > svg { min-width: 470px; }
+
+  /* the lineup: smaller bays so a few bikes share the screen */
+  .garage-scene { padding: 22px 18px 12px; }
+  .bike-slot { width: 118px; padding: 26px 6px 6px; }
+  .bike-slot::after { width: 26px; height: 6px; margin-left: -13px; }
+  .slot-refl-wrap { height: 32px; margin-top: -10px; }
+  .slot-plate { font-size: 10.5px; padding: 2px 8px; margin-top: -16px; }
+
+  /* filters: search gets the full row, selects share the next one */
+  .filter-row { gap: 10px; }
+  .search-box { flex: 1 1 100%; min-width: 0; }
+  .select-group { width: 100%; }
+  .select-group .sort-label { flex: 1; }
+  .select-group select { width: 100%; }
+
+  .garage-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .records-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .record-card { padding: 11px 12px; }
+  .record-card .rec-value { font-size: 15px; }
+
+  .replay-caption { font-size: 13px; }
+  .replay-caption .replay-total { float: none; display: block; margin-top: 2px; }
+
+  .modal-media-bar { flex-wrap: wrap; padding: 10px 14px 0; }
+  .modal-body { padding: 14px 16px 2px; }
+  .modal-body h3 { font-size: 19px; }
+  .modal-nav { padding: 10px 14px 14px; }
+  .spec-grid { gap: 5px 14px; font-size: 13px; }
+
+  .site-footer { padding: 4px 16px 32px; }
+}
+
 /* ---------- reduced motion: everything readable, nothing moving ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
